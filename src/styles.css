@@ -133,6 +133,7 @@ input:not([type]) { width: 100%; }
 .form > label, legend { font-weight: 600; }
 .form > label { margin-top: 10px; }
 .form > h2 { margin-top: 24px; }
+.form input[aria-invalid='true'] { border: 2px solid #8d1f2c; }
 fieldset { border: 0; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 legend { padding: 0; margin-bottom: 10px; }
 .pill { position: relative; display: grid; place-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--plum); border-radius: 22px; color: var(--plum); font-weight: 600; cursor: pointer; }
@@ -145,6 +146,7 @@ legend { padding: 0; margin-bottom: 10px; }
 .days button[aria-pressed='true'] { background: var(--olive); border-color: var(--olive); color: #fff; }
 .days span { margin-left: 8px; }
 .problem { color: #8d1f2c; font-weight: 600; }
+fieldset .problem { flex-basis: 100%; width: 100%; }
 .preview { text-align: center; }
 .preview img { display: block; width: 100%; height: 380px; object-fit: cover; border-radius: 20px; margin-bottom: 24px; }
 .preview .flower { height: 320px; }
