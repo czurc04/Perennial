@@ -1,22 +1,22 @@
-# 🌷 Perennial
+# Perennial 🌷
 
-A sweet little goal tracker where every goal is a flower. Do one small thing at a time and watch it grow from a tiny seedling 🌱 to a bud 🌿 to full bloom 🌸
+I wanted a place for me and my friends to put our goals, so I made one. Every goal is a flower, and it grows when you check off small tasks.
 
-## ✨ Visit the garden
+## Try it
 
-**[Open Perennial](https://czurc04.github.io/Perennial/)** 🌼
+**[Open Perennial](https://czurc04.github.io/Perennial/)**
 
-There's nothing to install. You'll set up your account with Google through Firebase, and your garden will be waiting for you on your phone and your computer 💕
+You don't have to install anything. You'll set up an account with Google through Firebase, and then your goals will be on your phone and your computer. Everyone gets their own garden.
 
-## 🪴 What's inside
+## What's in it
 
-- ☀️ **Today:** a few small things to do, and nothing scary
-- 🌻 **Garden:** all your goals as flowers, plus a dot for every day of the year
-- 🎀 **Goals:** the why, the small tasks and the milestones worth celebrating
-- 🫶 **Check-in:** a cozy Sunday moment to see how life feels, and to save one win
+- **Today:** the small things you have to do today
+- **Garden:** all your goals as flowers, and a dot for every day of the year 🌼
+- **Goals:** why you picked each one, its tasks and its milestones
+- **Check-in:** on Sundays you rate how each part of your life is going and write down one win
 
-Missed a day? That's okay! Your flowers never wilt 💐
+If you miss a day it's fine, the flowers don't die.
 
-## 📷 Thank you
+## Photos
 
-The lovely flower photos are from Unsplash, by [Natalie Kinnear](https://unsplash.com/photos/01o_HP0wu_E), [Darius Cotoi](https://unsplash.com/photos/CIFXXg_kjw8), [Anna](https://unsplash.com/photos/HvGrw8ZOIwI), [micheile henderson](https://unsplash.com/photos/8INpk0UxPGE), [AARN GIRI](https://unsplash.com/photos/3tYZjGSBwbk), [Simona Sergi](https://unsplash.com/photos/x4pYSbKPtzA) and [Michelle Tresemer](https://unsplash.com/photos/9BFT2qK8_Dg) 🩷
+The flower photos are from Unsplash, by [Natalie Kinnear](https://unsplash.com/photos/01o_HP0wu_E), [Darius Cotoi](https://unsplash.com/photos/CIFXXg_kjw8), [Anna](https://unsplash.com/photos/HvGrw8ZOIwI), [micheile henderson](https://unsplash.com/photos/8INpk0UxPGE), [AARN GIRI](https://unsplash.com/photos/3tYZjGSBwbk), [Simona Sergi](https://unsplash.com/photos/x4pYSbKPtzA) and [Michelle Tresemer](https://unsplash.com/photos/9BFT2qK8_Dg). Thank you! 💐
