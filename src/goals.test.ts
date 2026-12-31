@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EMPTY, apply, diff, isItem, toItems } from './data'
 import { addDays, lastSunday, weekday } from './dates'
-import { bloomMessage, countWeekdays, doneCount, percent, progress, target, todayTasks, toggleTask, yearDots } from './goals'
+import { bloomMessage, countWeekdays, doneCount, lastWeek, percent, progress, target, todayTasks, toggleTask, yearDots } from './goals'
 import type { Data, Goal, Task } from './types'
 
 const goal = (part: Partial<Goal> = {}): Goal => ({
@@ -32,6 +32,32 @@ describe('dates', () => {
       expect(countWeekdays([...days], from, to)).toBe(n)
     }
     expect(countWeekdays([1], '2027-02-01', '2027-01-01')).toBe(0)
+  })
+})
+
+describe('the last seven days', () => {
+  test('counts repeats per day and a waiting one-time task once', () => {
+    let d = garden(
+      goal({ start: '2026-12-01', tasks: [once('a'), once('b'), repeat('r', 1, 3, 5)] }),
+      goal({ id: 's', area: 'School', start: '2026-12-01', tasks: [repeat('q', 2)] }),
+      goal({ id: 'f', area: 'Fun', start: '2027-06-01', tasks: [repeat('z', 1)] }),
+    )
+    // Before the week, so it doesn't count.
+    d = check(d, '2026-12-27', 'a')
+    d = check(d, '2026-12-28', 'r')
+    d = check(d, '2026-12-30', 'r')
+    const week = lastWeek(d, '2027-01-03')
+    expect(week.Health).toEqual({ goals: 1, done: 2, of: 4 })
+    expect(week.School).toEqual({ goals: 1, done: 0, of: 1 })
+    expect(week.Fun).toEqual({ goals: 1, done: 0, of: 0 })
+    expect(week.Money).toEqual({ goals: 0, done: 0, of: 0 })
+    expect(lastWeek(check(d, '2027-01-02', 'b'), '2027-01-03').Health).toEqual({ goals: 1, done: 3, of: 4 })
+  })
+  test('quick to-dos and removed goals are left out', () => {
+    let d: Data = { ...garden(goal({ tasks: [repeat('r', 5)] })), extras: [{ id: 'x', text: 'Walk', minutes: 10, added: '2027-01-01' }] }
+    d = check(check(d, '2027-01-01', 'x', ''), '2027-01-01', 'r')
+    expect(lastWeek(d, '2027-01-01').Health).toEqual({ goals: 1, done: 1, of: 1 })
+    expect(lastWeek({ ...d, goals: [] }, '2027-01-01').Health).toEqual({ goals: 0, done: 0, of: 0 })
   })
 })
 

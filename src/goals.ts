@@ -1,5 +1,5 @@
 import { addDays, daysBetween, weekday } from './dates'
-import type { Area, Data, DateString, Day, Goal } from './types'
+import { AREAS, type Area, type Data, type DateString, type Day, type Goal } from './types'
 
 /** Ready-made first steps for each part of life. Everything can be edited before planting. */
 export const TEMPLATES: Record<Area, { steps: string[]; routine: string }> = {
@@ -90,6 +90,32 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
       list.push({ id: e.id, goal: '', text: e.text, from: 'Quick to-do', minutes: e.minutes, done: now })
   }
   return list
+}
+
+export type Week = { goals: number; done: number; of: number }
+
+/** What was planned and done for each part of life in the seven days ending on a date. */
+export function lastWeek(data: Data, date: DateString): Record<Area, Week> {
+  const week = Object.fromEntries(AREAS.map((a) => [a, { goals: 0, done: 0, of: 0 }])) as Record<Area, Week>
+  const seen = new Map<string, { area: Area; done: boolean }>()
+  for (const g of data.goals) week[g.area].goals++
+  for (let day = addDays(date, -6); day <= date; day = addDays(day, 1)) {
+    // Each day as it stood then, without what was finished later.
+    const then = { ...data, days: data.days.filter((d) => d.date <= day) }
+    for (const t of todayTasks(then, day)) {
+      const goal = data.goals.find((g) => g.id === t.goal)
+      if (!goal) continue
+      const repeats = goal.tasks.some((x) => x.id === t.id && x.days.length)
+      // A one-time task waits on Today until it is done, but it is still only one task.
+      const key = repeats ? `${t.id} ${day}` : t.id
+      seen.set(key, { area: goal.area, done: t.done || !!seen.get(key)?.done })
+    }
+  }
+  for (const { area, done } of seen.values()) {
+    week[area].of++
+    if (done) week[area].done++
+  }
+  return week
 }
 
 /** Checks a task off, or un-checks it. */

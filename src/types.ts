@@ -50,6 +50,7 @@ export type CheckIn = {
   id: string
   /** The Sunday it belongs to. */
   date: DateString
+  /** 1 to 10 for how each part of life felt, or 0 where it was left out. */
   rates: Record<Area, number>
   win: string
 }
