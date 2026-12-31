@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { CheckInPage } from './CheckInPage'
 import { hasAccounts } from './firebase'
 import { Garden } from './Garden'
 import { GoalForm } from './GoalForm'
 import { Goals } from './GoalsPage'
+import { CREDITS } from './photos'
 import { useStore, useToday } from './store'
 import { Today } from './Today'
 import { Welcome } from './Welcome'
@@ -94,8 +95,13 @@ export function App() {
           {hasAccounts ? (store.status === 'synced' ? 'Synced to your account' : 'Saving') : 'Saved on this device only'}
         </span>
         <span>
-          Lily photos by <a href="https://unsplash.com/photos/01o_HP0wu_E">Natalie Kinnear</a> and{' '}
-          <a href="https://unsplash.com/photos/CIFXXg_kjw8">Darius Cotoi</a>
+          Photos from Unsplash by{' '}
+          {CREDITS.map(([name, link], i) => (
+            <Fragment key={link}>
+              {i > 0 && (i === CREDITS.length - 1 ? ' and ' : ', ')}
+              <a href={link}>{name}</a>
+            </Fragment>
+          ))}
         </span>
         {hasAccounts && (
           <button className="link" onClick={async () => setSignOutMessage(await store.signOut())}>

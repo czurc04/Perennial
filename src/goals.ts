@@ -87,7 +87,7 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
   for (const e of data.extras) {
     const now = done.some((x) => x.task === e.id)
     if (now || !everDone.has(e.id))
-      list.push({ id: e.id, goal: '', text: e.text, from: 'A small extra', minutes: e.minutes, done: now })
+      list.push({ id: e.id, goal: '', text: e.text, from: 'Quick to-do', minutes: e.minutes, done: now })
   }
   return list
 }

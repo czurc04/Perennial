@@ -105,8 +105,8 @@ export function Today({ store, today }: { store: Store; today: string }) {
           <form className="add" onSubmit={add}>
             <input
               id="extra"
-              aria-label="Something small to add to today"
-              placeholder="Add something small"
+              aria-label="Quick to-do to add to today"
+              placeholder="Add a quick to-do"
               maxLength={120}
               value={text}
               onChange={(e) => setText(e.target.value)}

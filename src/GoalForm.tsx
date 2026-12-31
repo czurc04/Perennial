@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import photo from './assets/lily-garden.webp'
 import { Flower, KINDS } from './flowers'
 import { TEMPLATES, target } from './goals'
+import { PHOTOS } from './photos'
 import { newId, type Store } from './store'
 import { AREAS, type Area, type Goal, type Task } from './types'
 
@@ -161,8 +161,8 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
         <button className="button plum full">{goal ? 'Save changes' : 'Plant it'}</button>
       </form>
       <aside className="side moss preview">
-        <img src={photo} alt="" />
-        <h2>A {KINDS[draft.area]}</h2>
+        <img src={PHOTOS[draft.area].src} style={{ objectPosition: PHOTOS[draft.area].position }} alt={KINDS[draft.area]} />
+        <h2>{KINDS[draft.area][0].toUpperCase() + KINDS[draft.area].slice(1)}</h2>
         <p>{validDates && tidy.tasks.length ? `Full bloom after ${target(tidy)} small tasks` : 'What this goal looks like in full bloom'}</p>
         <Flower area={draft.area} p={1} />
       </aside>

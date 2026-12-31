@@ -19,4 +19,4 @@ Missed a day? That's okay! Your flowers never wilt 💐
 
 ## 📷 Thank you
 
-The lovely lily photos are by [Natalie Kinnear](https://unsplash.com/photos/01o_HP0wu_E) and [Darius Cotoi](https://unsplash.com/photos/CIFXXg_kjw8) on Unsplash 🩷
+The lovely flower photos are from Unsplash, by [Natalie Kinnear](https://unsplash.com/photos/01o_HP0wu_E), [Darius Cotoi](https://unsplash.com/photos/CIFXXg_kjw8), [Anna](https://unsplash.com/photos/HvGrw8ZOIwI), [micheile henderson](https://unsplash.com/photos/8INpk0UxPGE), [AARN GIRI](https://unsplash.com/photos/3tYZjGSBwbk), [Simona Sergi](https://unsplash.com/photos/x4pYSbKPtzA) and [Michelle Tresemer](https://unsplash.com/photos/9BFT2qK8_Dg) 🩷
