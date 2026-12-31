@@ -1,0 +1,137 @@
+import { addDays, daysBetween, weekday } from './dates'
+import type { Area, Data, DateString, Day, Goal } from './types'
+
+/** Ready-made first steps for each part of life. Everything can be edited before planting. */
+export const TEMPLATES: Record<Area, { steps: string[]; routine: string }> = {
+  Health: { steps: ['Choose the easiest version of this', 'Set out what you need the night before'], routine: 'Do a little, even if it is short' },
+  School: { steps: ['List everything that has to get done', 'Finish the smallest piece'], routine: 'Work on the next piece' },
+  Money: { steps: ['Write down the exact amount', 'Move a first small amount'], routine: 'Move a small amount' },
+  Mind: { steps: ['Choose a quiet time of day', 'Try it once, badly is fine'], routine: 'Take some quiet time for this' },
+  People: { steps: ['Choose who this is about', 'Send one message'], routine: 'Reach out to someone' },
+  Fun: { steps: ['Write down three ideas', 'Pick the easiest one to start'], routine: 'Spend a little time on this' },
+}
+
+/** One small thing to do when a part of life scores lowest in a check-in. */
+export const IDEAS: Record<Area, string> = {
+  Health: 'Take a 15 minute walk',
+  School: 'Clear one small assignment',
+  Money: 'Check your balance',
+  Mind: 'Sit outside for 10 minutes',
+  People: 'Text a friend you miss',
+  Fun: 'Plan one fun thing for this week',
+}
+
+export type TodayTask = { id: string; goal: string; text: string; from: string; minutes: number; done: boolean }
+
+const dayOf = (data: Data, date: DateString) => data.days.find((d) => d.date === date)
+
+/** How many of these weekdays fall between two dates, counting both ends. */
+export function countWeekdays(days: number[], from: DateString, to: DateString): number {
+  const length = daysBetween(from, to) + 1
+  if (length <= 0) return 0
+  const first = weekday(from)
+  return new Set(days).size === 0
+    ? 0
+    : [...new Set(days)].reduce((sum, d) => {
+        const offset = (d - first + 7) % 7
+        return sum + (offset < length ? Math.floor((length - 1 - offset) / 7) + 1 : 0)
+      }, 0)
+}
+
+/** Small tasks needed for full bloom. One in five repeats can be missed without falling short. */
+export function target(goal: Goal): number {
+  const once = goal.tasks.filter((t) => !t.days.length).length
+  const repeats = goal.tasks.reduce((sum, t) => sum + countWeekdays(t.days, goal.start, goal.due), 0)
+  return Math.max(1, once + Math.ceil(repeats * 0.8))
+}
+
+export const doneCount = (goal: Goal, days: Day[]) =>
+  days.reduce((sum, d) => sum + d.done.filter((x) => x.goal === goal.id).length, 0)
+
+export const progress = (goal: Goal, days: Day[]) => Math.min(1, doneCount(goal, days) / target(goal))
+
+/** Rounded down, so nothing says 100% before it is finished. */
+export const percent = (p: number) => `${Math.floor(p * 100 + 1e-9)}%`
+
+export const SPROUT = 0.05
+export const BUD = 0.35
+export const BLOOM = 0.7
+
+export function stage(p: number): string {
+  if (p >= 1) return 'Full bloom'
+  if (p >= BLOOM) return 'Blooming'
+  if (p >= BUD) return 'In bud'
+  if (p >= SPROUT) return 'Sprouting'
+  return 'Just planted'
+}
+
+export function todayTasks(data: Data, date: DateString): TodayTask[] {
+  const done = dayOf(data, date)?.done ?? []
+  const everDone = new Set(data.days.flatMap((d) => d.done.map((x) => x.task)))
+  const list: TodayTask[] = []
+
+  for (const goal of data.goals) {
+    if (goal.start > date) continue
+    const bloomed = progress(goal, data.days) >= 1
+    const doneNow = (id: string) => done.some((x) => x.task === id)
+    const once = goal.tasks.filter((t) => !t.days.length)
+    // One step a day: the next one waits until tomorrow.
+    const finished = once.filter((t) => doneNow(t.id))
+    const next = finished.length ? finished : once.filter((t) => !everDone.has(t.id)).slice(0, 1)
+    const repeats = goal.tasks.filter((t) => t.days.includes(weekday(date)) || (t.days.length && doneNow(t.id)))
+    for (const t of [...next, ...repeats]) {
+      if (bloomed && !doneNow(t.id)) continue
+      list.push({ id: t.id, goal: goal.id, text: t.text, from: goal.name, minutes: goal.minutes, done: doneNow(t.id) })
+    }
+  }
+  for (const e of data.extras) {
+    const now = done.some((x) => x.task === e.id)
+    if (now || !everDone.has(e.id))
+      list.push({ id: e.id, goal: '', text: e.text, from: 'A small extra', minutes: e.minutes, done: now })
+  }
+  return list
+}
+
+/** Checks a task off, or un-checks it. */
+export function toggleTask(data: Data, date: DateString, task: { id: string; goal: string }): Data {
+  const day: Day = dayOf(data, date) ?? { id: `day-${date}`, date, done: [], of: 0 }
+  const was = day.done.some((x) => x.task === task.id)
+  const done = was ? day.done.filter((x) => x.task !== task.id) : [...day.done, { task: task.id, goal: task.goal }]
+  const others = data.days.filter((d) => d.date !== date)
+  if (!done.length) return { ...data, days: others }
+  const next = { ...data, days: [...others, { ...day, done }] }
+  const of = todayTasks(next, date).length
+  return { ...next, days: [...others, { ...day, done, of }] }
+}
+
+/** Something to celebrate when a goal crosses into bloom, otherwise ''. */
+export function bloomMessage(before: Data, after: Data, goalId: string): string {
+  const goal = after.goals.find((g) => g.id === goalId)
+  if (!goal) return ''
+  const a = progress(goal, before.days)
+  const b = progress(goal, after.days)
+  if (a < 1 && b >= 1) return `${goal.name} is in full bloom.`
+  if (a < BLOOM && b >= BLOOM) return `${goal.name} just bloomed.`
+  return ''
+}
+
+export type Dot = 'all' | 'some' | 'rest' | 'open'
+
+/** How each day of a year went. Days before the first goal and days to come are open. */
+export function yearDots(data: Data, year: number, today: DateString): { name: string; dots: { date: DateString; kind: Dot }[] }[] {
+  const byDate = new Map(data.days.map((d) => [d.date, d]))
+  const firsts = [...data.goals.map((g) => g.start), ...data.days.map((d) => d.date)].sort()
+  const first = firsts[0] ?? '9999-12-31'
+  const todayCount = todayTasks(data, today).length
+  const months = Array.from({ length: 12 }, (_, m) => ({
+    name: new Date(year, m, 1).toLocaleDateString('en-US', { month: 'long' }),
+    dots: [] as { date: DateString; kind: Dot }[],
+  }))
+  for (let date = `${year}-01-01`; date.startsWith(String(year)); date = addDays(date, 1)) {
+    const day = byDate.get(date)
+    const of = date === today ? todayCount : (day?.of ?? 0)
+    const kind: Dot = day ? (day.done.length >= of ? 'all' : 'some') : date < today && date >= first ? 'rest' : 'open'
+    months[Number(date.slice(5, 7)) - 1].dots.push({ date, kind })
+  }
+  return months
+}
