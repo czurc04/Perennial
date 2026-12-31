@@ -60,4 +60,6 @@ export type Data = {
   extras: Extra[]
   days: Day[]
   checkIns: CheckIn[]
+  /** Whether to email a reminder on Sundays. Missing means no. */
+  reminder?: boolean
 }

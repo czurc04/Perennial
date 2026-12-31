@@ -21,7 +21,7 @@ export const CREDITS: [name: string, link: string][] = [
   ['Darius Cotoi', 'https://unsplash.com/photos/CIFXXg_kjw8'],
   ['Anna', 'https://unsplash.com/photos/HvGrw8ZOIwI'],
   ['micheile henderson', 'https://unsplash.com/photos/8INpk0UxPGE'],
-  ['AARN GIRI', 'https://unsplash.com/photos/3tYZjGSBwbk'],
+  ['Jennifer Grismer', 'https://unsplash.com/photos/vzwAunC-cfU'],
   ['Simona Sergi', 'https://unsplash.com/photos/x4pYSbKPtzA'],
   ['Michelle Tresemer', 'https://unsplash.com/photos/9BFT2qK8_Dg'],
 ]
