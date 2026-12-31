@@ -12,12 +12,18 @@ import { isItem, type Item } from './data'
 import type { Backend } from './account'
 
 /**
- * Paste the config for Perennial's own Firebase project here (see README.md).
  * These values identify the project and are meant to be public. firestore.rules
- * is what keeps each person's goals private. While this is null, the app works
+ * is what keeps each person's goals private. With null here, the app works
  * without accounts and saves on this device only.
  */
-const config: FirebaseOptions | null = null
+const config: FirebaseOptions | null = {
+  apiKey: 'AIzaSyDTJjJqTUwGPENb5HnbkGFzgI6nuuOOG7Q',
+  authDomain: 'perennial-3f73a.firebaseapp.com',
+  projectId: 'perennial-3f73a',
+  storageBucket: 'perennial-3f73a.firebasestorage.app',
+  messagingSenderId: '38378254273',
+  appId: '1:38378254273:web:92857cc289cb349d3fc940',
+}
 
 export const hasAccounts = config !== null
 
