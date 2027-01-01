@@ -8,8 +8,6 @@ export type Item =
   | { kind: 'extra'; value: Extra }
   | { kind: 'day'; value: Day }
   | { kind: 'checkIn'; value: CheckIn }
-  /** Exists only while Sunday emails are on. reminder/remind.js looks for it. */
-  | { kind: 'reminder'; value: { id: 'reminder' } }
 
 /** Items to save, by id. null means deleted. */
 export type Changes = Map<string, Item | null>
@@ -70,16 +68,14 @@ export const isData = (d: unknown): d is Data =>
   Array.isArray(d.days) &&
   d.days.every(isDay) &&
   Array.isArray(d.checkIns) &&
-  d.checkIns.every(isCheckIn) &&
-  (d.reminder === undefined || typeof d.reminder === 'boolean')
+  d.checkIns.every(isCheckIn)
 
 export const isItem = (i: unknown): i is Item =>
   isObject(i) &&
   ((i.kind === 'goal' && isGoal(i.value)) ||
     (i.kind === 'extra' && isExtra(i.value)) ||
     (i.kind === 'day' && isDay(i.value)) ||
-    (i.kind === 'checkIn' && isCheckIn(i.value)) ||
-    (i.kind === 'reminder' && isObject(i.value) && i.value.id === 'reminder'))
+    (i.kind === 'checkIn' && isCheckIn(i.value)))
 
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true
@@ -94,7 +90,6 @@ export function toItems(data: Data): Map<string, Item> {
     ...data.extras.map((value): [string, Item] => [value.id, { kind: 'extra', value }]),
     ...data.days.map((value): [string, Item] => [value.id, { kind: 'day', value }]),
     ...data.checkIns.map((value): [string, Item] => [value.id, { kind: 'checkIn', value }]),
-    ...(data.reminder ? [['reminder', { kind: 'reminder', value: { id: 'reminder' } }] as [string, Item]] : []),
   ])
 }
 
@@ -104,8 +99,7 @@ export function fromItems(items: Iterable<Item>): Data {
     if (item.kind === 'goal') data.goals.push(item.value)
     else if (item.kind === 'extra') data.extras.push(item.value)
     else if (item.kind === 'day') data.days.push(item.value)
-    else if (item.kind === 'checkIn') data.checkIns.push(item.value)
-    else data.reminder = true
+    else data.checkIns.push(item.value)
   }
   // The online copy arrives in no useful order, so keep the garden in planting order.
   data.goals.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id))

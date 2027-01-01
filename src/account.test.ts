@@ -167,21 +167,6 @@ describe('syncing', () => {
   })
 })
 
-test('the Sunday reminder can be turned on and off from any device', async () => {
-  const computer = device()
-  const phone = device()
-  computer.connect()
-  phone.connect()
-  computer.edit((d) => ({ ...d, reminder: true }))
-  await settle()
-  expect(phone.account.data.reminder).toBe(true)
-  expect(cloud.items.get('reminder')).toEqual({ kind: 'reminder', value: { id: 'reminder' } })
-  phone.edit((d) => ({ ...d, reminder: false }))
-  await settle()
-  expect(computer.account.data.reminder).toBeFalsy()
-  expect(cloud.items.has('reminder')).toBe(false)
-})
-
 describe('signing in for the first time', () => {
   test('goals already on the device are added, without replacing newer online ones', async () => {
     cloud.items.set('a', { kind: 'goal', value: goal('a', 'newer online') })

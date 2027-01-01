@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { lastSunday, shortDate } from './dates'
-import { hasAccounts } from './firebase'
 import { petal } from './flowers'
 import { IDEAS, lastWeek, type Week } from './goals'
 import { newId, type Store } from './store'
@@ -41,9 +40,6 @@ export function CheckInPage({ store, today }: { store: Store; today: string }) {
       return { ...d, checkIns: [...d.checkIns.filter((c) => c.id !== id), { id, date: sunday, rates, win: win.trim() }] }
     }, 'Check-in saved.')
   }
-
-  const setReminder = (reminder: boolean) =>
-    store.update((d) => ({ ...d, reminder }), reminder ? 'Sunday reminder on.' : 'Sunday reminder off.')
 
   const addIdea = (area: Area) =>
     store.update(
@@ -124,15 +120,6 @@ export function CheckInPage({ store, today }: { store: Store; today: string }) {
         <button className="button plum full" onClick={save}>
           {saved ? 'Update check-in' : 'Save check-in'}
         </button>
-        {hasAccounts && (
-          <label className="remind">
-            <input type="checkbox" checked={data.reminder ?? false} onChange={(e) => setReminder(e.target.checked)} />
-            <span>
-              Email me a Sunday reminder
-              <small>Only if you haven't checked in yet. It goes to the Google email you sign in with.</small>
-            </span>
-          </label>
-        )}
         {wins.length > 0 && (
           <>
             <h2>Your wins</h2>

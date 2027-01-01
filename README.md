@@ -13,7 +13,7 @@ You don't have to install anything. You'll set up an account with Google through
 - **Today:** the small things you have to do today
 - **Garden:** all your goals as flowers, and a dot for every day of the year 🌼
 - **Goals:** why you picked each one, its tasks and its milestones
-- **Check-in:** on Sundays you rate how each part of your life is going and write down one win. You can get an email if you forget
+- **Check-in:** on Sundays you rate how each part of your life is going and write down one win
 
 If you miss a day it's fine, the flowers don't die.
 
