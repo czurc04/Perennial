@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { addDays, shortDate, toDateString } from './dates'
+import { QUICK_TIMES, durationText, readDuration } from './duration'
 import { Flower, flowerName } from './flowers'
 import { TEMPLATES, amountText, promise, readNumber, seasonEnd } from './goals'
 import { DayPicker, when } from './DayPicker'
@@ -12,7 +13,6 @@ export const KIND_OPTIONS: [GoalKind, string, string][] = [
   ['finish', 'Finish something', 'It has an end, like running a 5K or cleaning out the garage'],
   ['number', 'Reach a number', 'Something you can count, like saving $1,000 or reading 12 books'],
 ]
-const TIMES: [number, string][] = [[5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [90, 'Longer']]
 
 const NAMES: Record<GoalKind, [question: string, example: string]> = {
   keep: ['What do you want to do regularly?', 'Lift weights'],
@@ -38,12 +38,15 @@ type Answers = {
   steps: string[]
   routine: string
   days: number[]
-  minutes?: number
+  minutes?: number | 'longer'
+  /** How long, when it is longer than the ready-made times. */
+  longer: string
   due: string
   why: string
 }
-const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], routine: '', days: [], due: '', why: '' }
+const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], routine: '', days: [], longer: '', due: '', why: '' }
 
+const minutesOf = (a: Answers) => (a.minutes === 'longer' ? readDuration(a.longer) : (a.minutes ?? NaN))
 const isDate = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d)
 
 /** What is still missing from a step, or ''. */
@@ -69,7 +72,8 @@ function problemWith(step: StepId, a: Answers, today: string): string {
       if (a.kind !== 'keep' && !a.routine.trim()) return "Write what you'll do on those days."
       return a.days.length ? '' : 'Pick at least one day.'
     case 'minutes':
-      return a.minutes ? '' : 'Pick the closest one.'
+      if (!a.minutes) return 'Pick the closest one.'
+      return minutesOf(a) ? '' : 'Write how long, like 90 minutes or 2 hours.'
     case 'due':
       return isDate(a.due) && a.due > today ? '' : 'Pick a day after today.'
     default:
@@ -95,7 +99,7 @@ function toGoal(a: Answers, today: string): Goal {
     kind,
     ...(kind === 'number' ? { amount: { from, now: from, target: readNumber(a.target), unit } } : {}),
     why: a.why.trim(),
-    minutes: a.minutes ?? 15,
+    minutes: minutesOf(a) || 15,
     start: today,
     due: kind === 'keep' ? seasonEnd(today) : a.due,
     tasks,
@@ -245,7 +249,18 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
         ]
       case 'minutes':
         return ['About how long will it take each time?', 'Small is good. You can always do more.', (
-          <div className="options two">{TIMES.map(([m, label]) => choice('minutes', m, a.minutes, () => set({ minutes: m }), label))}</div>
+          <>
+            <div className="options two">
+              {QUICK_TIMES.map((m) => choice('minutes', m, a.minutes, () => set({ minutes: m }), durationText(m)))}
+              {choice('minutes', 'longer', a.minutes, () => set({ minutes: 'longer' }), 'Longer')}
+            </div>
+            {a.minutes === 'longer' && (
+              <>
+                <label htmlFor="longer">How long?</label>
+                <input id="longer" autoFocus aria-describedby="problem" maxLength={30} placeholder="90 minutes or 2 hours" value={a.longer} onChange={(e) => set({ longer: e.target.value })} />
+              </>
+            )}
+          </>
         )]
       case 'due':
         return ['When do you want to get there?', '', (
@@ -268,7 +283,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           amount: ['Number', goal.amount ? `${amountText(goal.amount.target, goal.amount.unit)}, starting from ${amountText(goal.amount.from, goal.amount.unit)}` : ''],
           steps: ['First steps', a.steps.filter((s) => s.trim()).join(', ')],
           days: a.kind === 'keep' ? ['Days', when(a.days)] : ['Every week', a.days.length ? `${a.routine.trim()}: ${when(a.days)}` : 'Nothing'],
-          minutes: ['Each time', TIMES.find(([m]) => m === a.minutes)?.[1] ?? ''],
+          minutes: ['Each time', durationText(goal.minutes)],
           due: ['Finish by', isDate(a.due) ? shortDate(a.due) : ''],
           why: ['Why', goal.why || 'Skipped'],
         }

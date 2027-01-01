@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import lily from './assets/lily-hero.webp'
 import { longDate } from './dates'
+import { durationText } from './duration'
 import { Flower } from './flowers'
 import { bloomMessage, progress, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
 import { newId, type Store } from './store'
@@ -92,7 +93,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
                     <strong>{t.text}</strong>
                     <span>{t.from}</span>
                   </span>
-                  <span className="quiet">{t.minutes} min</span>
+                  <span className="quiet">{durationText(t.minutes)}</span>
                 </label>
                 {data.goals.some((g) => g.id === t.goal && g.amount) && (
                   <a className="link" href={`#/goals/${t.goal}`}>

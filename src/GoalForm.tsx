@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { DayPicker } from './DayPicker'
+import { QUICK_TIMES, durationText, readDuration } from './duration'
 import { Flower, flowerName } from './flowers'
 import { promise, readNumber, seasonEnd } from './goals'
 import { PHOTOS } from './photos'
@@ -7,9 +8,8 @@ import { KIND_OPTIONS } from './Plant'
 import { newId, type Store } from './store'
 import { AREAS, type Goal, type Task } from './types'
 
-const MINUTES = [5, 15, 30, 60, 90]
 
-type Problems = { name?: string; amount?: string; due?: string; tasks?: string }
+type Problems = { name?: string; amount?: string; longer?: string; due?: string; tasks?: string }
 
 /** Enter moves to the next box, so a goal is only ever saved with the button. */
 function moveOn(e: KeyboardEvent<HTMLFormElement>) {
@@ -35,6 +35,8 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
     unit: goal.amount?.unit ?? '',
     from: goal.amount ? String(goal.amount.from) : '',
   })
+  /** The typed length of time, or null when a ready-made one is picked. */
+  const [longer, setLonger] = useState(QUICK_TIMES.includes(goal.minutes) ? null : durationText(goal.minutes))
   const [problems, setProblems] = useState<Problems>({})
 
   const set = (part: Partial<Goal>) => {
@@ -45,6 +47,11 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
   const setAmount = (part: Partial<typeof amount>) => {
     setProblems(({ amount: _, ...rest }) => rest)
     setAmountText((x) => ({ ...x, ...part }))
+  }
+  const pickTime = (typed: string | null, minutes = draft.minutes) => {
+    setProblems(({ longer: _, ...others }) => others)
+    setLonger(typed)
+    setDraft((d) => ({ ...d, minutes }))
   }
   const setTasks = (tasks: Task[]) => set({ tasks })
   const editTask = (id: string, part: Partial<Task>) =>
@@ -57,6 +64,7 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
   const tidy: Goal = {
     ...rest,
     kind,
+    minutes: longer === null ? draft.minutes : readDuration(longer),
     // Moving the start keeps the progress made since, unless nothing has been logged yet.
     ...(kind === 'number' && validAmount
       ? { amount: { from, target, unit: amount.unit.trim(), now: saved && saved.now !== saved.from ? saved.now : from } }
@@ -74,11 +82,12 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
     const found: Problems = {}
     if (!tidy.name) found.name = 'Write what you want to do.'
     if (kind === 'number' && !validAmount) found.amount = 'Write two different numbers: where you started and where you want to get to.'
+    if (!tidy.minutes) found.longer = 'Write how long, like 90 minutes or 2 hours.'
     if (!validDates) found.due = 'Choose a finish date after the day you planted this goal.'
     if (!tidy.tasks.length) found.tasks = 'Add at least one small task.'
     else if (kind === 'keep' && !tidy.tasks.some((t) => t.days.length)) found.tasks = 'Pick the days for at least one task, so it keeps coming back.'
     setProblems(found)
-    const first = (['name', 'amount', 'due', 'tasks'] as const).find((k) => found[k])
+    const first = (['name', 'amount', 'longer', 'due', 'tasks'] as const).find((k) => found[k])
     if (first) {
       document.getElementById(first)?.focus()
       return
@@ -127,13 +136,24 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
         </fieldset>
         <fieldset>
           <legend>About how long each time?</legend>
-          {MINUTES.map((m) => (
+          {QUICK_TIMES.map((m) => (
             <label key={m} className="pill">
-              <input type="radio" name="minutes" checked={draft.minutes === m} onChange={() => set({ minutes: m })} />
-              {m} minutes
+              <input type="radio" name="minutes" checked={longer === null && draft.minutes === m} onChange={() => pickTime(null, m)} />
+              {durationText(m)}
             </label>
           ))}
+          <label className="pill">
+            <input type="radio" name="minutes" checked={longer !== null} onChange={() => pickTime('')} />
+            Longer
+          </label>
         </fieldset>
+        {longer !== null && (
+          <>
+            <label htmlFor="longer">How long?</label>
+            <input id="longer" maxLength={30} placeholder="90 minutes or 2 hours" aria-invalid={!!problems.longer} aria-describedby="longer-problem" value={longer} onChange={(e) => pickTime(e.target.value)} />
+            <Problem id="longer-problem" text={problems.longer} />
+          </>
+        )}
         {kind !== 'keep' && (
           <>
             <label htmlFor="due">When do you want to finish?</label>
