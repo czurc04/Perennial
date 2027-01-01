@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { addDays, shortDate, toDateString } from './dates'
 import { QUICK_TIMES, durationText, readDuration } from './duration'
 import { Flower, flowerName } from './flowers'
-import { TEMPLATES, amountText, promise, readNumber, seasonEnd } from './goals'
+import { TEMPLATES, amountText, pace, promise, readNumber, seasonEnd } from './goals'
 import { DayPicker, when } from './DayPicker'
 import { PHOTOS } from './photos'
 import { newId, type Store } from './store'
@@ -24,7 +24,7 @@ type StepId = 'kind' | 'name' | 'area' | 'helpers' | 'amount' | 'steps' | 'days'
 const STEPS: Record<GoalKind, StepId[]> = {
   keep: ['kind', 'area', 'name', 'helpers', 'days', 'minutes', 'why', 'ready'],
   finish: ['kind', 'area', 'name', 'steps', 'days', 'minutes', 'due', 'why', 'ready'],
-  number: ['kind', 'area', 'name', 'amount', 'days', 'minutes', 'due', 'why', 'ready'],
+  number: ['kind', 'area', 'name', 'amount', 'due', 'days', 'minutes', 'why', 'ready'],
 }
 
 /** Everything typed or picked so far, as it appears in the boxes. */
@@ -99,7 +99,8 @@ function toGoal(a: Answers, today: string): Goal {
   ]
   const from = readNumber(a.from) || 0
   // "$1,000" says what is being counted, even with that box left blank.
-  const unit = a.unit.trim() || a.target.match(/[$€£]/)?.[0] || ''
+  // A money goal with no unit is taken to be dollars.
+  const unit = a.unit.trim() || a.target.match(/[$€£]/)?.[0] || (a.area === 'Money' ? '$' : '')
   return {
     id: newId(),
     name: a.name.trim(),
@@ -115,6 +116,14 @@ function toGoal(a: Answers, today: string): Goal {
   }
 }
 
+/** "About $96 a week", once there is a number and a date. */
+function paceOf(a: Answers, today: string): string {
+  if (a.kind !== 'number' || problemWith('amount', a, today) || problemWith('due', a, today)) return ''
+  const { amount, due } = toGoal(a, today)
+  const each = amount && pace(amount, amount.unit, due, today)
+  return each ? `about ${each}` : ''
+}
+
 /** Ready-made finish dates. */
 function dueOptions(today: string): [date: string, label: string][] {
   const inMonths = (n: number) => {
@@ -123,12 +132,11 @@ function dueOptions(today: string): [date: string, label: string][] {
     const last = new Date(y, m - 1 + n + 1, 0).getDate()
     return toDateString(new Date(y, m - 1 + n, Math.min(d, last), 12))
   }
-  const year = Number(today.slice(0, 4)) + (today.slice(5, 7) === '12' ? 1 : 0)
   return [
     [inMonths(1), 'In a month'],
     [inMonths(3), 'In 3 months'],
     [inMonths(6), 'In 6 months'],
-    [`${year}-12-31`, `End of ${year}`],
+    [inMonths(12), 'In a year'],
   ]
 }
 
@@ -194,6 +202,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
     boxes[at + 1].focus()
   }
 
+  const each = paceOf(a, today)
   const choice = <T extends string | number>(name: string, value: T, picked: T | undefined, onPick: () => void, label: string, more = '') => (
     <label key={value} className="option">
       <input type="radio" name={name} checked={picked === value} onChange={onPick} />
@@ -268,7 +277,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           )]
         return [
           a.kind === 'number' ? 'What will you do to get there?' : 'Will you do something for it every week?',
-          a.kind === 'number' ? 'Something small you can repeat.' : 'You can skip this if the steps are enough.',
+          a.kind === 'number' ? (each ? `You need ${each}. Pick something small you can repeat.` : 'Something small you can repeat.') : 'You can skip this if the steps are enough.',
           <>
             <input aria-labelledby="question" aria-describedby="problem" maxLength={120} placeholder={TEMPLATES[a.area ?? 'Health'].routine} value={a.routine} onChange={(e) => set({ routine: e.target.value })} />
             <p className="ask">On which days?</p>
@@ -296,6 +305,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
             <div className="options two">{dueOptions(today).map(([date, label]) => choice('due', date, a.due, () => set({ due: date }), label, shortDate(date)))}</div>
             <label htmlFor="due">Or pick a day</label>
             <input id="due" type="date" min={addDays(today, 1)} aria-describedby="problem" value={a.due} onChange={(e) => set({ due: e.target.value })} />
+            {each && <p className="pace" role="status">That's {each}.</p>}
           </>
         )]
       case 'why':
@@ -316,7 +326,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           due: ['Finish by', isDate(a.due) ? shortDate(a.due) : ''],
           why: ['Why', goal.why || 'Skipped'],
         }
-        return ['Ready to plant it?', promise(goal), (
+        return ['Ready to plant it?', each ? `That's ${each}. ${promise(goal)}` : promise(goal), (
           <ul className="lines answers">
             {steps.map((s, i) => {
               const answer = answers[s]

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { when } from './DayPicker'
 import { shortDate } from './dates'
 import { Flower } from './flowers'
-import { bloomMessage, percent, progress, promise, readNumber, shortStatus, stage, status, withAmountNow } from './goals'
+import { bloomMessage, pace, percent, progress, promise, readNumber, shortStatus, stage, status, withAmountNow } from './goals'
 import type { Store } from './store'
 import type { Amount, Goal } from './types'
 
@@ -54,6 +54,7 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
     )
 
   const p = progress(goal, data.days)
+  const each = goal.amount ? pace(goal.amount, goal.amount.unit, goal.due, today).replace(' to go', '') : ''
   /** A habit without smaller tasks is its own task, so only its days are worth showing. */
   const itself = goal.tasks.length === 1 && goal.tasks[0].text === goal.name
   const everDone = new Set(data.days.flatMap((d) => d.done.map((x) => x.task)))
@@ -104,7 +105,7 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
             <p className="count">
               {stage(p)}. {status(goal, data.days)}
             </p>
-            <p>{goal.kind === 'keep' ? promise(goal) : `Finish by ${shortDate(goal.due)}`}</p>
+            <p>{goal.kind === 'keep' ? promise(goal) : each ? `About ${each} to get there by ${shortDate(goal.due)}` : p >= 1 && goal.amount ? 'You got there!' : `Finish by ${shortDate(goal.due)}`}</p>
             {goal.amount && <UpdateNumber key={`${goal.id} ${goal.amount.now}`} store={store} goal={{ ...goal, amount: goal.amount }} />}
             <h3>{itself ? 'Days' : 'Small tasks'}</h3>
             {itself && <p>{when(goal.tasks[0].days)}</p>}

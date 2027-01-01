@@ -49,7 +49,12 @@ export type Goal = {
 export type Extra = { id: string; text: string; minutes: number; added: DateString }
 
 /** One finished task. `goal` is empty for an extra. */
-export type Done = { task: string; goal: string }
+export type Done = {
+  task: string
+  goal: string
+  /** How much this added to a number goal. */
+  added?: number
+}
 
 /** What was finished on one day. */
 export type Day = {

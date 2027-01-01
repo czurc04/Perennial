@@ -83,11 +83,15 @@ main { flex: 1; }
 .portrait { padding: 0; }
 .portrait .flower { height: 320px; }
 
-.tasks li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
-.tasks label { flex: 1; min-height: 68px; padding: 10px 4px; display: flex; align-items: center; gap: 16px; cursor: pointer; }
+.tasks li { flex-wrap: wrap; display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.tasks li > label { flex: 1; min-height: 68px; padding: 10px 4px; display: flex; align-items: center; gap: 16px; cursor: pointer; }
 .task-text { flex: 1; }
+.add-amount { flex: 1 0 100%; padding: 4px 4px 16px 50px; }
+.add-amount label { font-weight: 600; }
+.add-amount .row { margin-top: 6px; max-width: 380px; }
+.pace { font-size: 18px; font-weight: 600; color: var(--plum); }
 .task-text strong { display: block; font-size: 18px; font-weight: 600; }
-.task-text span { color: var(--quiet); }
+.task-text span { display: block; color: var(--quiet); }
 .tasks input:checked + .task-text strong, .struck { text-decoration: line-through; }
 input[type='checkbox'] { appearance: none; flex: none; width: 30px; height: 30px; margin: 0; border: 2px solid var(--plum); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 input[type='checkbox']:checked { background: var(--plum); }

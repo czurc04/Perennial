@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EMPTY, apply, diff, isItem, toItems } from './data'
 import { addDays, lastSunday, weekday } from './dates'
-import { bloomMessage, countWeekdays, amountText, doneCount, firstDay, lastWeek, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
+import { bloomMessage, countWeekdays, amountText, doneCount, firstDay, lastWeek, logAmount, pace, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
 import type { Data, Goal, Task } from './types'
 
 const goal = (part: Partial<Goal> = {}): Goal => ({
@@ -154,6 +154,30 @@ describe('kinds of goals', () => {
     expect(ids(garden(reached), '2027-01-01')).toEqual([])
     expect(progress(goal({ kind: 'number', amount: { from: 30, now: 27, target: 25, unit: 'minutes' } }), [])).toBe(0.6)
     expect(progress(goal({ kind: 'number', amount: { from: 0, now: -5, target: 10, unit: '' } }), [])).toBe(0)
+  })
+  test('the pace says how much to do, and follows what has been done', () => {
+    const save = { from: 0, now: 0, target: 5000 }
+    expect(pace(save, '$', '2027-12-31', '2026-12-31')).toBe('$96 a week')
+    // Nothing saved for five weeks means a little more each week.
+    expect(pace(save, '$', '2027-12-31', '2027-02-04')).toBe('$107 a week')
+    expect(pace({ ...save, target: 12 }, 'books', '2027-12-31', '2026-12-31')).toBe('1 book a month')
+    expect(pace({ ...save, target: 50 }, 'books', '2027-12-31', '2026-12-31')).toBe('4.5 books a month')
+    expect(pace({ from: 30, now: 30, target: 25 }, 'minutes', '2027-03-01', '2027-01-01')).toBe('3 minutes less a month')
+    expect(pace({ ...save, now: 4950 }, '$', '2027-01-04', '2027-01-01')).toBe('$50 to go')
+    expect(pace({ ...save, now: 5000 }, '$', '2027-12-31', '2027-01-01')).toBe('')
+    expect(pace(save, '$', '2027-01-01', '2027-01-01')).toBe('')
+  })
+  test('checking off a task can add to the number, and un-checking takes it back', () => {
+    const start = garden(goal({ kind: 'number', amount: { from: 0, now: 100, target: 5000, unit: '$' }, tasks: [repeat('r', 5)] }))
+    const task = { id: 'r', goal: 'g' }
+    const logged = logAmount(check(start, '2027-01-01', 'r'), '2027-01-01', task, 96.5)
+    expect(logged.goals[0].amount!.now).toBe(196.5)
+    expect(todayTasks(logged, '2027-01-01')[0].added).toBe(96.5)
+    expect([...toItems(logged).values()].every(isItem)).toBe(true)
+    // Correcting it replaces the first amount.
+    expect(logAmount(logged, '2027-01-01', task, 50).goals[0].amount!.now).toBe(150)
+    expect(check(logged, '2027-01-01', 'r')).toEqual(start)
+    expect(logAmount(start, '2027-01-01', task, 50)).toBe(start)
   })
   test('amounts are read and written the way people type them', () => {
     expect(readNumber(' $1,000.50 ')).toBe(1000.5)

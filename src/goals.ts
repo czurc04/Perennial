@@ -21,7 +21,7 @@ export const IDEAS: Record<Area, string> = {
   Fun: 'Plan one fun thing for this week',
 }
 
-export type TodayTask = { id: string; goal: string; text: string; from: string; minutes: number; done: boolean }
+export type TodayTask = { id: string; goal: string; text: string; from: string; minutes: number; done: boolean; added?: number }
 
 const dayOf = (data: Data, date: DateString) => data.days.find((d) => d.date === date)
 
@@ -64,7 +64,27 @@ export function progress(goal: Goal, days: Day[]): number {
 export function amountText(n: number, unit: string): string {
   const number = n.toLocaleString('en-US', { maximumFractionDigits: 2 })
   if (/^[$€£]$/.test(unit)) return n < 0 ? `-${unit}${number.slice(1)}` : unit + number
-  return unit ? `${number} ${unit}` : number
+  // "1 book", though it was typed as "books".
+  const word = n === 1 ? unit.replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1') : unit
+  return word ? `${number} ${word}` : number
+}
+
+/**
+ * How fast a number has to move to arrive on time, like "$96 a week" or "1 book a
+ * month". Empty once it has arrived or the date has passed.
+ */
+export function pace({ now, from, target }: Omit<Amount, 'unit'>, unit: string, due: DateString, today: DateString): string {
+  const down = target < from
+  const left = down ? now - target : target - now
+  const days = daysBetween(today, due)
+  if (left <= 0 || days <= 0) return ''
+  const weekly = (left / days) * 7
+  // A whole month is easier to picture than a fraction of a book.
+  const [period, exact] = days < 7 ? ['to go', left] : weekly < 1 && days > 31 ? ['a month', (left / days) * 30.4375] : ['a week', weekly]
+  // Rounded up so keeping the pace gets there, except by a sliver: 12 books in a year is 1 a month, not 1.5.
+  const step = exact >= 10 ? 1 : exact >= 1 ? 0.5 : 0.1
+  const amount = Math.min(left, Math.round(Math.ceil(exact / step - 0.05) * step * 100) / 100)
+  return [amountText(amount, unit), down && 'less', period].filter(Boolean).join(' ')
 }
 
 /** Reads "$1,000" as 1000. NaN when it isn't a number. */
@@ -132,7 +152,7 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
     const repeats = goal.tasks.filter((t) => t.days.includes(weekday(date)) || (t.days.length && doneNow(t.id)))
     for (const t of [...next, ...repeats]) {
       if (bloomed && !doneNow(t.id)) continue
-      list.push({ id: t.id, goal: goal.id, text: t.text, from: goal.name, minutes: goal.minutes, done: doneNow(t.id) })
+      list.push({ id: t.id, goal: goal.id, text: t.text, from: goal.name, minutes: goal.minutes, done: doneNow(t.id), added: done.find((x) => x.task === t.id)?.added })
     }
   }
   for (const e of data.extras) {
@@ -169,10 +189,27 @@ export function lastWeek(data: Data, date: DateString): Record<Area, Week> {
   return week
 }
 
+const addToGoal = (data: Data, id: string, added: number): Data => ({
+  ...data,
+  goals: data.goals.map((g) => (g.id === id && g.amount ? withAmountNow({ ...g, amount: g.amount }, Math.round((g.amount.now + added) * 100) / 100) : g)),
+})
+
+/** Adds to a number goal, remembered with the finished task that did it. */
+export function logAmount(data: Data, date: DateString, task: { id: string; goal: string }, added: number): Data {
+  const before = dayOf(data, date)?.done.find((x) => x.task === task.id)
+  if (!before) return data
+  return {
+    ...addToGoal(data, task.goal, added - (before.added ?? 0)),
+    days: data.days.map((d) => (d.date === date ? { ...d, done: d.done.map((x) => (x.task === task.id ? { ...x, added } : x)) } : d)),
+  }
+}
+
 /** Checks a task off, or un-checks it. */
 export function toggleTask(data: Data, date: DateString, task: { id: string; goal: string }): Data {
   const day: Day = dayOf(data, date) ?? { id: `day-${date}`, date, done: [], of: 0 }
-  const was = day.done.some((x) => x.task === task.id)
+  const was = day.done.find((x) => x.task === task.id)
+  // Un-checking also takes back what it added.
+  if (was?.added) data = addToGoal(data, task.goal, -was.added)
   const done = was ? day.done.filter((x) => x.task !== task.id) : [...day.done, { task: task.id, goal: task.goal }]
   const others = data.days.filter((d) => d.date !== date)
   if (!done.length) return { ...data, days: others }

@@ -3,10 +3,39 @@ import lily from './assets/lily-hero.webp'
 import { addDays, daysBetween, longDate, parseDate } from './dates'
 import { durationText } from './duration'
 import { Flower } from './flowers'
-import { bloomMessage, firstDay, progress, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
+import { amountText, bloomMessage, firstDay, logAmount, progress, readNumber, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
 import { newId, type Store } from './store'
+import type { Amount } from './types'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+
+/** Asks how much a finished task added to its number. */
+function AddAmount({ amount, onAdd, onSkip }: { amount: Amount; onAdd: (n: number) => void; onSkip: () => void }) {
+  const [text, setText] = useState('')
+  const [problem, setProblem] = useState('')
+  const money = /^[$€£]$/.test(amount.unit)
+  function save(e: FormEvent) {
+    e.preventDefault()
+    const n = readNumber(text)
+    if (!(n > 0)) return setProblem('Write a number, like 25.')
+    onAdd(n)
+  }
+  return (
+    <form className="add-amount" onSubmit={save} noValidate>
+      <label htmlFor="added">{money ? 'Nice! How much did you save?' : `Nice! How many${amount.unit ? ` ${amount.unit}` : ''}?`}</label>
+      <div className="row">
+        <input id="added" autoFocus inputMode="decimal" maxLength={15} placeholder={money ? `${amount.unit}0` : '0'} aria-describedby="added-problem" value={text} onChange={(e) => { setProblem(''); setText(e.target.value) }} />
+        <button className="button plum">Add</button>
+        <button type="button" className="link" onClick={onSkip}>
+          Skip
+        </button>
+      </div>
+      <p id="added-problem" className="problem" role="alert">
+        {problem}
+      </p>
+    </form>
+  )
+}
 
 /** The day's tasks. `date` is today, or a past day being filled in. */
 export function Today({ store, today, date }: { store: Store; today: string; date: string }) {
@@ -17,13 +46,33 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
   const left = tasks.length - done
   const [picked, setPicked] = useState('')
   const [text, setText] = useState('')
+  /** The finished task being asked about. */
+  const [asking, setAsking] = useState('')
 
   const suggested = tasks.find((t) => t.goal && !t.done) ?? tasks.find((t) => t.goal)
   const focus = data.goals.find((g) => g.id === picked) ?? data.goals.find((g) => g.id === suggested?.goal) ?? data.goals[0]
   const p = focus ? progress(focus, data.days) : 0
 
+  const amountFor = (task: TodayTask) => data.goals.find((g) => g.id === task.goal)?.amount
+  /** Numbers that go down, like a mile time, are updated on the goal's page instead. */
+  const countsUp = (task: TodayTask) => {
+    const amount = amountFor(task)
+    return !!amount && amount.target > amount.from
+  }
+
+  function addAmount(task: TodayTask, n: number) {
+    const next = logAmount(data, date, task, n)
+    const amount = next.goals.find((g) => g.id === task.goal)?.amount
+    setAsking('')
+    store.update(
+      (d) => logAmount(d, date, task, n),
+      bloomMessage(data, next, task.goal) || (amount ? `Added. You're at ${amountText(amount.now, amount.unit)}.` : ''),
+    )
+  }
+
   function toggle(task: TodayTask) {
     if (task.goal) setPicked(task.goal)
+    setAsking(!task.done && countsUp(task) ? task.id : '')
     store.update((d) => toggleTask(d, date, task), bloomMessage(data, toggleTask(data, date, task), task.goal))
   }
 
@@ -149,14 +198,23 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
                   <span className="task-text">
                     <strong>{t.text}</strong>
                     {t.from !== t.text && <span>{t.from}</span>}
+                    {t.added !== undefined && <span>Added {amountText(t.added, amountFor(t)?.unit ?? '')}</span>}
                   </span>
                   <span className="quiet">{durationText(t.minutes)}</span>
                 </label>
-                {data.goals.some((g) => g.id === t.goal && g.amount) && (
-                  <a className="link" href={`#/goals/${t.goal}`}>
-                    Update number
-                  </a>
+                {t.done && countsUp(t) && asking !== t.id ? (
+                  <button className="link" onClick={() => setAsking(t.id)}>
+                    {t.added === undefined ? 'Add amount' : 'Change'}
+                  </button>
+                ) : (
+                  amountFor(t) &&
+                  asking !== t.id && (
+                    <a className="link" href={`#/goals/${t.goal}`}>
+                      Update number
+                    </a>
+                  )
                 )}
+                {asking === t.id && t.done && <AddAmount amount={amountFor(t)!} onAdd={(n) => addAmount(t, n)} onSkip={() => setAsking('')} />}
                 {!t.goal && !t.done && (
                   <button className="link" onClick={() => removeExtra(t)} aria-label={`Remove ${t.text}`}>
                     Remove

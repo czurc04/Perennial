@@ -50,7 +50,7 @@ const isDay = (d: unknown): d is Day =>
   hasId(d) &&
   hasDates(d, 'date') &&
   hasNumbers(d, 'of') &&
-  isListOf(d.done, (x) => hasStrings(x, 'task', 'goal'))
+  isListOf(d.done, (x) => hasStrings(x, 'task', 'goal') && (x.added === undefined || Number.isFinite(x.added)))
 
 const isCheckIn = (c: unknown): c is CheckIn =>
   isObject(c) &&
