@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import lily from './assets/lily-hero.webp'
-import { longDate } from './dates'
+import { addDays, daysBetween, longDate, parseDate } from './dates'
 import { durationText } from './duration'
 import { Flower } from './flowers'
-import { bloomMessage, progress, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
+import { bloomMessage, firstDay, progress, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
 import { newId, type Store } from './store'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
-export function Today({ store, today }: { store: Store; today: string }) {
+/** The day's tasks. `date` is today, or a past day being filled in. */
+export function Today({ store, today, date }: { store: Store; today: string; date: string }) {
   const { data } = store
-  const tasks = todayTasks(data, today)
+  const past = date < today
+  const tasks = todayTasks(data, date)
   const done = tasks.filter((t) => t.done).length
   const left = tasks.length - done
   const [picked, setPicked] = useState('')
@@ -22,7 +24,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
 
   function toggle(task: TodayTask) {
     if (task.goal) setPicked(task.goal)
-    store.update((d) => toggleTask(d, today, task), bloomMessage(data, toggleTask(data, today, task), task.goal))
+    store.update((d) => toggleTask(d, date, task), bloomMessage(data, toggleTask(data, date, task), task.goal))
   }
 
   function add(e: FormEvent) {
@@ -51,17 +53,70 @@ export function Today({ store, today }: { store: Store; today: string }) {
         ? 'Finish a task and its flower grows a little.'
         : 'Everything got some care. Enjoy the rest of your day.'
 
+  const dayLink = (to: string) => (to === today ? '#/' : `#/day/${to}`)
+  const first = firstDay(data, today)
+  // Weeks are counted back from today, so the days stay put while picking between them.
+  const weekEnd = addDays(today, -7 * Math.floor(daysBetween(date, today) / 7))
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekEnd, i - 6))
+  const jump = (to: string) => dayLink(to < first ? first : to > today ? today : to)
+  const look = (d: string) => {
+    const day = data.days.find((x) => x.date === d)
+    return !day ? '' : day.done.length >= day.of ? ' all' : ' some'
+  }
+
   return (
     <main>
-      <section className="hero">
+      <section className={`hero${past ? ' past' : ''}`}>
         <div className="hero-text">
-          <p className="date">
-            {longDate(today)}
-            {store.firstName && `. Hello, ${store.firstName}`}
-          </p>
-          <h1>{headline}</h1>
-          <p>{line}</p>
-          {!data.goals.length && (
+          {past ? (
+            <nav className="week" aria-label="Days">
+              {week[0] > first ? (
+                <a className="week-step" href={jump(addDays(date, -7))} aria-label="Week before">
+                  ‹
+                </a>
+              ) : (
+                <span className="week-step" />
+              )}
+              {week.map((d) => {
+                const inside = (
+                  <>
+                    <span>{d === today ? 'Today' : parseDate(d).toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                    <strong>{Number(d.slice(8))}</strong>
+                    <i className={`dot${look(d)}`} />
+                  </>
+                )
+                return d < first ? (
+                  <span key={d} className="week-day">{inside}</span>
+                ) : (
+                  <a key={d} className="week-day" href={dayLink(d)} title={longDate(d)} aria-label={longDate(d)} aria-current={d === date ? 'page' : undefined}>
+                    {inside}
+                  </a>
+                )
+              })}
+              {weekEnd < today ? (
+                <a className="week-step" href={jump(addDays(date, 7))} aria-label="Week after">
+                  ›
+                </a>
+              ) : (
+                <span className="week-step" />
+              )}
+            </nav>
+          ) : (
+            <div className="date">
+              <span>
+                {longDate(today)}
+                {store.firstName && `. Hello, ${store.firstName}`}
+              </span>
+              {data.goals.length > 0 && (
+                <a className="day-link" href={dayLink(addDays(today, -1))}>
+                  <span aria-hidden="true">‹</span> Past days
+                </a>
+              )}
+            </div>
+          )}
+          <h1>{past ? (date === addDays(today, -1) ? `Yesterday, ${longDate(date)}` : longDate(date)) : headline}</h1>
+          <p>{!past ? line : tasks.length ? 'Forgot to check something off? It still counts.' : 'Nothing was planned this day.'}</p>
+          {!past && !data.goals.length && (
             <a className="button pink" href="#/plant">
               Plant a goal
             </a>
@@ -77,13 +132,15 @@ export function Today({ store, today }: { store: Store; today: string }) {
             </div>
           )}
         </div>
-        <div className="hero-photo">
-          <img src={lily} alt="" />
-        </div>
+        {!past && (
+          <div className="hero-photo">
+            <img src={lily} alt="" />
+          </div>
+        )}
       </section>
       <div className="columns page">
         <section className="wide">
-          <h2>Today</h2>
+          {(!past || tasks.length > 0) && <h2>{past ? 'What did you do?' : 'Today'}</h2>}
           <ul className="tasks">
             {tasks.map((t) => (
               <li key={t.id}>
@@ -108,7 +165,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
               </li>
             ))}
           </ul>
-          <form className="add" onSubmit={add}>
+          {!past && <form className="add" onSubmit={add}>
             <input
               id="extra"
               aria-label="Quick to-do to add to today"
@@ -118,7 +175,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
               onChange={(e) => setText(e.target.value)}
             />
             <button className="button plum">Add</button>
-          </form>
+          </form>}
         </section>
         {focus && (
           <a className="card pink-card" href={`#/goals/${focus.id}`}>

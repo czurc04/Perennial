@@ -137,7 +137,7 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
   }
   for (const e of data.extras) {
     const now = done.some((x) => x.task === e.id)
-    if (now || !everDone.has(e.id))
+    if (now || (!everDone.has(e.id) && e.added <= date))
       list.push({ id: e.id, goal: '', text: e.text, from: 'Quick to-do', minutes: e.minutes, done: now })
   }
   return list
@@ -190,6 +190,11 @@ export function bloomMessage(before: Data, after: Data, goalId: string): string 
   if (a < 1 && b >= 1) return `${goal.name} is in full bloom.`
   if (a < BLOOM && b >= BLOOM) return `${goal.name} just bloomed.`
   return ''
+}
+
+/** The first day there is anything to look back on. Yesterday can always be opened. */
+export function firstDay(data: Data, today: DateString): DateString {
+  return [addDays(today, -1), ...data.goals.map((g) => g.start), ...data.extras.map((e) => e.added), ...data.days.map((d) => d.date)].sort()[0]
 }
 
 export type Dot = 'all' | 'some' | 'rest' | 'open'

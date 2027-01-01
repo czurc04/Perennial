@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EMPTY, apply, diff, isItem, toItems } from './data'
 import { addDays, lastSunday, weekday } from './dates'
-import { bloomMessage, countWeekdays, doneCount, amountText, lastWeek, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
+import { bloomMessage, countWeekdays, amountText, doneCount, firstDay, lastWeek, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
 import type { Data, Goal, Task } from './types'
 
 const goal = (part: Partial<Goal> = {}): Goal => ({
@@ -81,6 +81,18 @@ describe('today', () => {
     d = check(d, '2027-01-05', 'x', '')
     expect(ids(d, '2027-01-05')).toEqual(['x'])
     expect(ids(d, '2027-01-06')).toEqual([])
+  })
+  test('a past day can be filled in later, and counts like any other', () => {
+    const g = goal({ tasks: [once('a'), repeat('r', 1)] })
+    let d: Data = { ...garden(g), extras: [{ id: 'x', text: 'Walk', minutes: 10, added: '2027-01-06' }] }
+    // Monday, looked back on from Wednesday. The to-do was added after it.
+    expect(ids(d, '2027-01-04')).toEqual(['a', 'r'])
+    d = check(check(d, '2027-01-04', 'a'), '2027-01-04', 'r')
+    expect(doneCount(g, d.days)).toBe(2)
+    expect(ids(d, '2027-01-06')).toEqual(['x'])
+    expect(yearDots(d, 2027, '2027-01-06')[0].dots[3].kind).toBe('all')
+    expect(firstDay(d, '2027-01-06')).toBe('2027-01-01')
+    expect(firstDay(EMPTY, '2027-01-06')).toBe('2027-01-05')
   })
   test('un-checking puts everything back', () => {
     const d = garden(goal({ tasks: [repeat('r', 5)] }))

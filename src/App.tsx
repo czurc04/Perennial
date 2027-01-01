@@ -58,10 +58,12 @@ export function App() {
     if (page === 'check-in') return <CheckInPage store={store} today={today} />
     if (page === 'plant') return <Plant store={store} today={today} id={id} />
     if (editing) return <GoalForm key={editing.id} store={store} goal={editing} />
-    return <Today store={store} today={today} />
+    // A day that hasn't come yet, or isn't a day, is just today.
+    const date = page === 'day' && /^\d{4}-\d\d-\d\d$/.test(id) && id < today ? id : today
+    return <Today key={date} store={store} today={today} date={date} />
   }
 
-  const current = page === 'edit' ? 'goals' : page
+  const current = page === 'edit' ? 'goals' : page === 'day' ? '' : page
   return (
     <>
       <header className="top">

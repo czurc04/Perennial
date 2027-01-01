@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { shortDate } from './dates'
 import { Flower } from './flowers'
-import { BLOOM, progress, shortStatus, stage, yearDots, type Dot } from './goals'
+import { BLOOM, firstDay, progress, shortStatus, stage, yearDots, type Dot } from './goals'
 import type { Data } from './types'
 
 const KEY: [Dot, string][] = [
@@ -17,6 +17,7 @@ export function Garden({ data, today }: { data: Data; today: string }) {
   const months = yearDots(data, year, today)
   const all = months.flatMap((m) => m.dots)
   const dayNumber = all.findIndex((d) => d.date === today) + 1
+  const first = firstDay(data, today)
   const inBloom = data.goals.filter((g) => progress(g, data.days) >= BLOOM).length
 
   return (
@@ -75,14 +76,21 @@ export function Garden({ data, today }: { data: Data; today: string }) {
             ))}
           </div>
         </div>
+        {data.goals.length > 0 && <p className="dots-hint">Forgot to check something off? Pick a day to open it.</p>}
         <div className="months">
           {months.map((m) => (
             <div key={m.name}>
               <h3>{m.name}</h3>
               <div className="dots" role="img" aria-label={`${m.name}: ${m.dots.filter((d) => d.kind === 'all').length} days with everything done, ${m.dots.filter((d) => d.kind === 'some').length} with some done`}>
-                {m.dots.map((d) => (
-                  <i key={d.date} title={shortDate(d.date)} className={`dot ${d.kind}${d.date === today ? ' now' : ''}`} />
-                ))}
+                {m.dots.map((d) => {
+                  const look = { title: shortDate(d.date), className: `dot ${d.kind}${d.date === today ? ' now' : ''}` }
+                  // The arrows on Today reach the same days by keyboard, without a stop at every dot.
+                  return data.goals.length > 0 && d.date >= first && d.date <= today ? (
+                    <a key={d.date} {...look} tabIndex={-1} href={d.date === today ? '#/' : `#/day/${d.date}`} />
+                  ) : (
+                    <i key={d.date} {...look} />
+                  )
+                })}
               </div>
             </div>
           ))}
