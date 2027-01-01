@@ -130,6 +130,7 @@ describe('kinds of goals', () => {
     expect(doneCount(lift, d.days)).toBeGreaterThan(70)
     expect(ids(d, '2027-07-02')).toEqual(['r'])
     expect(status(lift, [])).toBe('0 times so far')
+    expect(status({ ...lift, tasks: [repeat('a', 1), repeat('b', 1)] }, [])).toBe('0 small tasks done so far')
   })
   test('a number grows its flower up or down, and tasks end once it is reached', () => {
     const save = goal({ kind: 'number', amount: { from: 200, now: 600, target: 1000, unit: '$' }, tasks: [repeat('r', 5)] })

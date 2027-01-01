@@ -160,7 +160,7 @@ fieldset .problem { flex-basis: 100%; width: 100%; }
 .quiz-buttons { display: flex; gap: 10px; }
 .quiz-buttons .button { min-height: 52px; min-width: 120px; border-radius: 26px; }
 .quiz-buttons .plum { flex: 1; max-width: 320px; }
-.start { align-self: flex-start; }
+.form > .start { align-self: flex-start; width: auto; padding-left: 0; }
 .options { display: grid; gap: 10px; }
 .two { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .option { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 64px; padding: 12px 20px; border: 1px solid #8d8b70; border-radius: 16px; background: #fff; cursor: pointer; }

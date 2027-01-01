@@ -91,7 +91,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
                   <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
                   <span className="task-text">
                     <strong>{t.text}</strong>
-                    <span>{t.from}</span>
+                    {t.from !== t.text && <span>{t.from}</span>}
                   </span>
                   <span className="quiet">{durationText(t.minutes)}</span>
                 </label>

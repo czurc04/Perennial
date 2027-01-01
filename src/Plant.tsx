@@ -20,11 +20,11 @@ const NAMES: Record<GoalKind, [question: string, example: string]> = {
   number: ['What are you working toward?', 'Save for a trip'],
 }
 
-type StepId = 'kind' | 'name' | 'area' | 'amount' | 'steps' | 'days' | 'minutes' | 'due' | 'why' | 'ready'
+type StepId = 'kind' | 'name' | 'area' | 'helpers' | 'amount' | 'steps' | 'days' | 'minutes' | 'due' | 'why' | 'ready'
 const STEPS: Record<GoalKind, StepId[]> = {
-  keep: ['kind', 'name', 'area', 'days', 'minutes', 'why', 'ready'],
-  finish: ['kind', 'name', 'area', 'steps', 'days', 'minutes', 'due', 'why', 'ready'],
-  number: ['kind', 'name', 'area', 'amount', 'days', 'minutes', 'due', 'why', 'ready'],
+  keep: ['kind', 'area', 'name', 'helpers', 'days', 'minutes', 'why', 'ready'],
+  finish: ['kind', 'area', 'name', 'steps', 'days', 'minutes', 'due', 'why', 'ready'],
+  number: ['kind', 'area', 'name', 'amount', 'days', 'minutes', 'due', 'why', 'ready'],
 }
 
 /** Everything typed or picked so far, as it appears in the boxes. */
@@ -36,6 +36,9 @@ type Answers = {
   unit: string
   from: string
   steps: string[]
+  /** Whether a habit has smaller tasks, and what they are. */
+  hasHelpers?: 'yes' | 'no'
+  helpers: string[]
   routine: string
   days: number[]
   minutes?: number | 'longer'
@@ -44,7 +47,7 @@ type Answers = {
   due: string
   why: string
 }
-const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], routine: '', days: [], longer: '', due: '', why: '' }
+const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], helpers: ['', ''], routine: '', days: [], longer: '', due: '', why: '' }
 
 const minutesOf = (a: Answers) => (a.minutes === 'longer' ? readDuration(a.longer) : (a.minutes ?? NaN))
 const isDate = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d)
@@ -67,6 +70,9 @@ function problemWith(step: StepId, a: Answers, today: string): string {
     }
     case 'steps':
       return a.steps.some((s) => s.trim()) ? '' : 'Write at least one small step.'
+    case 'helpers':
+      if (!a.hasHelpers) return 'Pick yes or no.'
+      return a.hasHelpers === 'no' || a.helpers.some((s) => s.trim()) ? '' : 'Write at least one, or pick no.'
     case 'days':
       if (a.kind === 'finish' && !a.routine.trim() && !a.days.length) return ''
       if (a.kind !== 'keep' && !a.routine.trim()) return "Write what you'll do on those days."
@@ -84,10 +90,12 @@ function problemWith(step: StepId, a: Answers, today: string): string {
 function toGoal(a: Answers, today: string): Goal {
   const kind = a.kind ?? 'finish'
   const once = kind === 'finish' ? a.steps.filter((s) => s.trim()) : []
-  const routine = kind === 'keep' ? a.name : a.routine
+  const helpers = a.hasHelpers === 'yes' ? a.helpers.filter((s) => s.trim()) : []
+  // A habit with no smaller tasks is its own task.
+  const repeats = kind !== 'keep' ? [a.routine] : helpers.length ? helpers : [a.name]
   const tasks: Task[] = [
     ...once.map((s) => ({ id: newId(), text: s.trim(), days: [] })),
-    ...(routine.trim() && a.days.length ? [{ id: newId(), text: routine.trim(), days: a.days }] : []),
+    ...(a.days.length ? repeats.filter((s) => s.trim()).map((s) => ({ id: newId(), text: s.trim(), days: a.days })) : []),
   ]
   const from = readNumber(a.from) || 0
   // "$1,000" says what is being counted, even with that box left blank.
@@ -233,9 +241,29 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
             </button>
           </>
         )]
+      case 'helpers':
+        return ['Are there any smaller tasks that would help?', 'For "eat healthier", that could be "cook dinner at home".', (
+          <>
+            <div className="options two">
+              {choice('helpers', 'yes', a.hasHelpers, () => set({ hasHelpers: 'yes' }), 'Yes', 'Add a few small tasks')}
+              {choice('helpers', 'no', a.hasHelpers, () => set({ hasHelpers: 'no' }), 'No', 'Just the goal itself')}
+            </div>
+            {a.hasHelpers === 'yes' && (
+              <>
+                {a.helpers.map((s, i) => (
+                  <input key={i} aria-label={`Small task ${i + 1}`} aria-describedby="problem" autoFocus={i === 0} maxLength={120} placeholder={i ? 'Another one, if you like' : 'A small task'} value={s}
+                    onChange={(e) => set({ helpers: a.helpers.map((x, j) => (j === i ? e.target.value : x)) })} />
+                ))}
+                <button type="button" className="link start" onClick={() => set({ helpers: [...a.helpers, ''] })}>
+                  Add another task
+                </button>
+              </>
+            )}
+          </>
+        )]
       case 'days':
         if (a.kind === 'keep')
-          return ['Which days will you do it?', "It will show up on Today on these days. It's fine to miss some.", (
+          return [a.hasHelpers === 'yes' ? 'Which days will you do them?' : 'Which days will you do it?', a.hasHelpers === 'yes' ? "They'll show up on Today on these days. You can give each one its own days later, from Edit goal." : "It will show up on Today on these days. It's fine to miss some.", (
             <DayPicker days={a.days} onChange={(days) => set({ days })} label="Days" />
           )]
         return [
@@ -282,6 +310,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           area: ['Part of life', goal.area],
           amount: ['Number', goal.amount ? `${amountText(goal.amount.target, goal.amount.unit)}, starting from ${amountText(goal.amount.from, goal.amount.unit)}` : ''],
           steps: ['First steps', a.steps.filter((s) => s.trim()).join(', ')],
+          helpers: ['Smaller tasks', a.hasHelpers === 'yes' ? a.helpers.filter((s) => s.trim()).join(', ') : 'None'],
           days: a.kind === 'keep' ? ['Days', when(a.days)] : ['Every week', a.days.length ? `${a.routine.trim()}: ${when(a.days)}` : 'Nothing'],
           minutes: ['Each time', durationText(goal.minutes)],
           due: ['Finish by', isDate(a.due) ? shortDate(a.due) : ''],

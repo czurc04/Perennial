@@ -73,24 +73,28 @@ export function readNumber(text: string): number {
   return digits ? Number(digits) : NaN
 }
 
-const times = (n: number) => `${n} time${n === 1 ? '' : 's'}`
+/** "3 times", or "3 small tasks" for a habit made of several. */
+function habitCount(goal: Goal, n: number): string {
+  const word = goal.tasks.length > 1 ? 'small task' : 'time'
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
 
 /** How a goal is going, in a few words. */
 export function shortStatus(goal: Goal, days: Day[]): string {
-  return goal.kind === 'keep' ? times(doneCount(goal, days)) : percent(progress(goal, days))
+  return goal.kind === 'keep' ? habitCount(goal, doneCount(goal, days)) : percent(progress(goal, days))
 }
 
 /** How a goal is going, in a sentence. */
 export function status(goal: Goal, days: Day[]): string {
   if (goal.amount) return `${amountText(goal.amount.now, goal.amount.unit)} now, aiming for ${amountText(goal.amount.target, goal.amount.unit)}`
   const n = doneCount(goal, days)
-  return goal.kind === 'keep' ? `${times(n)} so far` : `${n} of ${target(goal)} small tasks done`
+  return goal.kind === 'keep' ? `${habitCount(goal, n)}${goal.tasks.length > 1 ? ' done' : ''} so far` : `${n} of ${target(goal)} small tasks done`
 }
 
 /** What it takes to get this goal's flower to full bloom. */
 export function promise(goal: Goal): string {
   if (goal.amount) return `Its flower grows as you get closer to ${amountText(goal.amount.target, goal.amount.unit)}.`
-  if (goal.kind === 'keep') return `No finish line. Its flower is in full bloom after ${times(target(goal))}, and you keep going from there.`
+  if (goal.kind === 'keep') return `No finish line. Its flower is in full bloom after ${habitCount(goal, target(goal))}, and you keep going from there.`
   return `Full bloom after ${target(goal)} small tasks.`
 }
 

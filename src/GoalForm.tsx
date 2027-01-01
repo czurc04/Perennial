@@ -72,7 +72,10 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
     due: kind === 'keep' ? seasonEnd(draft.start) : draft.due,
     name: draft.name.trim(),
     why: draft.why.trim(),
-    tasks: draft.tasks.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text),
+    tasks: draft.tasks
+      // A habit that is its own task is renamed along with the goal.
+      .map((t) => ({ ...t, text: t.text === goal.name && draft.name.trim() ? draft.name.trim() : t.text.trim() }))
+      .filter((t) => t.text),
     milestones: draft.milestones.map((m) => ({ ...m, text: m.text.trim() })).filter((m) => m.text),
   }
   const validDates = /^\d{4}-\d\d-\d\d$/.test(tidy.due) && tidy.due >= tidy.start

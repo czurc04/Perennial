@@ -54,6 +54,8 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
     )
 
   const p = progress(goal, data.days)
+  /** A habit without smaller tasks is its own task, so only its days are worth showing. */
+  const itself = goal.tasks.length === 1 && goal.tasks[0].text === goal.name
   const everDone = new Set(data.days.flatMap((d) => d.done.map((x) => x.task)))
 
   const reach = (milestone: string) =>
@@ -104,9 +106,10 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
             </p>
             <p>{goal.kind === 'keep' ? promise(goal) : `Finish by ${shortDate(goal.due)}`}</p>
             {goal.amount && <UpdateNumber key={`${goal.id} ${goal.amount.now}`} store={store} goal={{ ...goal, amount: goal.amount }} />}
-            <h3>Small tasks</h3>
+            <h3>{itself ? 'Days' : 'Small tasks'}</h3>
+            {itself && <p>{when(goal.tasks[0].days)}</p>}
             <ul className="lines">
-              {goal.tasks.map((t) => (
+              {!itself && goal.tasks.map((t) => (
                 <li key={t.id}>
                   <span className={!t.days.length && everDone.has(t.id) ? 'struck' : ''}>{t.text}</span>
                   <span>{when(t.days)}</span>
