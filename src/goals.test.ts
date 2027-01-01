@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EMPTY, apply, diff, isItem, toItems } from './data'
 import { addDays, lastSunday, weekday } from './dates'
-import { bloomMessage, countWeekdays, doneCount, lastWeek, percent, progress, target, todayTasks, toggleTask, yearDots } from './goals'
+import { bloomMessage, countWeekdays, doneCount, amountText, lastWeek, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
 import type { Data, Goal, Task } from './types'
 
 const goal = (part: Partial<Goal> = {}): Goal => ({
@@ -116,6 +116,44 @@ describe('growing', () => {
     const d = check(garden(goal({ due: '2027-01-01', tasks: [repeat('r', 5)] })), '2027-01-01', 'r')
     expect(todayTasks(d, '2027-01-01').map((t) => t.done)).toEqual([true])
     expect(ids(d, '2027-01-08')).toEqual([])
+  })
+})
+
+describe('kinds of goals', () => {
+  test('a habit blooms after a season and never stops', () => {
+    const lift = goal({ kind: 'keep', due: seasonEnd('2027-01-01'), tasks: [repeat('r', 1, 3, 5)] })
+    // Three a week for twelve weeks, with one in five to spare.
+    expect(target(lift)).toBe(29)
+    let d = garden(lift)
+    for (let day = '2027-01-01'; day < '2027-07-01'; day = addDays(day, 1)) if (ids(d, day).length) d = check(d, day, 'r')
+    expect(progress(lift, d.days)).toBe(1)
+    expect(doneCount(lift, d.days)).toBeGreaterThan(70)
+    expect(ids(d, '2027-07-02')).toEqual(['r'])
+    expect(status(lift, [])).toBe('0 times so far')
+  })
+  test('a number grows its flower up or down, and tasks end once it is reached', () => {
+    const save = goal({ kind: 'number', amount: { from: 200, now: 600, target: 1000, unit: '$' }, tasks: [repeat('r', 5)] })
+    expect(progress(save, [])).toBe(0.5)
+    expect(status(save, [])).toBe('$600 now, aiming for $1,000')
+    expect(ids(garden(save), '2027-01-01')).toEqual(['r'])
+    const reached = goal({ ...save, amount: { ...save.amount!, now: 1100 } })
+    expect(progress(reached, [])).toBe(1)
+    expect(ids(garden(reached), '2027-01-01')).toEqual([])
+    expect(progress(goal({ kind: 'number', amount: { from: 30, now: 27, target: 25, unit: 'minutes' } }), [])).toBe(0.6)
+    expect(progress(goal({ kind: 'number', amount: { from: 0, now: -5, target: 10, unit: '' } }), [])).toBe(0)
+  })
+  test('amounts are read and written the way people type them', () => {
+    expect(readNumber(' $1,000.50 ')).toBe(1000.5)
+    expect(readNumber('')).toBeNaN()
+    expect(readNumber('lots')).toBeNaN()
+    expect(amountText(12, 'books')).toBe('12 books')
+    expect(amountText(-1200, '$')).toBe('-$1,200')
+  })
+  test('every kind can be saved, and goals from before still load', () => {
+    const amount = { from: 0, now: 0, target: 5, unit: '' }
+    const ok = (g: Goal) => isItem({ kind: 'goal', value: g })
+    expect([goal(), goal({ kind: 'keep' }), goal({ kind: 'finish' }), goal({ kind: 'number', amount })].every(ok)).toBe(true)
+    expect(ok(goal({ kind: 'number' }))).toBe(false)
   })
 })
 

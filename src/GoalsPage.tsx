@@ -1,14 +1,34 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { when } from './DayPicker'
 import { shortDate } from './dates'
 import { Flower } from './flowers'
-import { doneCount, percent, progress, stage, target } from './goals'
+import { bloomMessage, percent, progress, promise, readNumber, shortStatus, stage, status, withAmountNow } from './goals'
 import type { Store } from './store'
-import type { Goal } from './types'
+import type { Amount, Goal } from './types'
 
-const SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-const when = (days: number[]) =>
-  !days.length ? 'Once' : days.length === 7 ? 'Every day' : [...days].sort().map((d) => SHORT[d]).join(', ')
+function UpdateNumber({ store, goal }: { store: Store; goal: Goal & { amount: Amount } }) {
+  const [text, setText] = useState('')
+  const [problem, setProblem] = useState('')
+  function save(e: FormEvent) {
+    e.preventDefault()
+    const now = readNumber(text)
+    if (!Number.isFinite(now)) return setProblem('Write a number, like 250.')
+    const change = (d: Store['data']) => ({ ...d, goals: d.goals.map((g) => (g.id === goal.id ? withAmountNow({ ...g, amount: g.amount ?? goal.amount }, now) : g)) })
+    store.update(change, bloomMessage(store.data, change(store.data), goal.id) || 'Number updated.', true)
+  }
+  return (
+    <form className="update" onSubmit={save} noValidate>
+      <label htmlFor="now">Where are you now?</label>
+      <div className="row">
+        <input id="now" inputMode="decimal" maxLength={15} placeholder={String(goal.amount.now)} aria-describedby="now-problem" value={text} onChange={(e) => { setProblem(''); setText(e.target.value) }} />
+        <button className="button plum">Update</button>
+      </div>
+      <p id="now-problem" className="problem" role="alert">
+        {problem}
+      </p>
+    </form>
+  )
+}
 
 export function Goals({ store, today, id }: { store: Store; today: string; id: string }) {
   const { data } = store
@@ -61,7 +81,7 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
             <a key={g.id} className="goal-row" href={`#/goals/${g.id}`} aria-current={g.id === goal.id ? 'true' : undefined}>
               <span className="goal-name">
                 <strong>{g.name}</strong>
-                <strong>{percent(q)}</strong>
+                <strong>{shortStatus(g, data.days)}</strong>
               </span>
               <span>{g.area}</span>
               <span className="bar plum-bar" aria-hidden="true">
@@ -80,9 +100,10 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
           </div>
           <div className="wide">
             <p className="count">
-              {stage(p)}. {doneCount(goal, data.days)} of {target(goal)} small tasks done
+              {stage(p)}. {status(goal, data.days)}
             </p>
-            <p>Finish by {shortDate(goal.due)}</p>
+            <p>{goal.kind === 'keep' ? promise(goal) : `Finish by ${shortDate(goal.due)}`}</p>
+            {goal.amount && <UpdateNumber key={`${goal.id} ${goal.amount.now}`} store={store} goal={{ ...goal, amount: goal.amount }} />}
             <h3>Small tasks</h3>
             <ul className="lines">
               {goal.tasks.map((t) => (

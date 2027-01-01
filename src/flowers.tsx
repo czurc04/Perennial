@@ -126,3 +126,6 @@ export function Flower({ area, p, label, ground }: { area: Area; p: number; labe
     </svg>
   )
 }
+
+/** The flower for a part of life, as a title. */
+export const flowerName = (area: Area) => KINDS[area][0].toUpperCase() + KINDS[area].slice(1)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { shortDate } from './dates'
 import { Flower } from './flowers'
-import { BLOOM, percent, progress, stage, yearDots, type Dot } from './goals'
+import { BLOOM, progress, shortStatus, stage, yearDots, type Dot } from './goals'
 import type { Data } from './types'
 
 const KEY: [Dot, string][] = [
@@ -43,7 +43,7 @@ export function Garden({ data, today }: { data: Data; today: string }) {
                 <Flower area={g.area} p={p} />
                 <strong>{g.name}</strong>
                 <span>
-                  {stage(p)}, {percent(p)}
+                  {stage(p)}, {shortStatus(g, data.days)}
                 </span>
               </a>
             )

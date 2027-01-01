@@ -18,14 +18,28 @@ export type Milestone = {
   reached: DateString
 }
 
+/**
+ * keep: a habit with no finish line. finish: something that gets done. number:
+ * something counted. Goals saved before there were kinds have none, and are "finish".
+ */
+export const GOAL_KINDS = ['keep', 'finish', 'number'] as const
+export type GoalKind = (typeof GOAL_KINDS)[number]
+
+/** Where a counted goal began, is now and is headed. It can go down as well as up. */
+export type Amount = { from: number; now: number; target: number; unit: string }
+
 export type Goal = {
   id: string
   name: string
   area: Area
+  kind?: GoalKind
+  /** Only for number goals. */
+  amount?: Amount
   why: string
   /** Minutes to spend on a normal day. */
   minutes: number
   start: DateString
+  /** For a habit, the end of its first season, which is when its flower is in full bloom. */
   due: DateString
   tasks: Task[]
   milestones: Milestone[]

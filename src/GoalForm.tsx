@@ -1,24 +1,17 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Flower, KINDS } from './flowers'
-import { TEMPLATES, target } from './goals'
+import { DayPicker } from './DayPicker'
+import { Flower, flowerName } from './flowers'
+import { promise, readNumber, seasonEnd } from './goals'
 import { PHOTOS } from './photos'
+import { KIND_OPTIONS } from './Plant'
 import { newId, type Store } from './store'
-import { AREAS, type Area, type Goal, type Task } from './types'
+import { AREAS, type Goal, type Task } from './types'
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const MINUTES = [5, 15, 30, 60]
+const MINUTES = [5, 15, 30, 60, 90]
 
-const starters = (area: Area): Task[] => [
-  ...TEMPLATES[area].steps.map((text) => ({ id: newId(), text, days: [] })),
-  { id: newId(), text: TEMPLATES[area].routine, days: [1, 3, 5] },
-]
+type Problems = { name?: string; amount?: string; due?: string; tasks?: string }
 
-/** The end of this year, or of next year when this one is nearly over. */
-const defaultDue = (today: string) => `${Number(today.slice(0, 4)) + (today.slice(5, 7) === '12' ? 1 : 0)}-12-31`
-
-type Problems = { name?: string; area?: string; due?: string; tasks?: string }
-
-/** Enter moves to the next box, so a goal is only ever planted with the button. */
+/** Enter moves to the next box, so a goal is only ever saved with the button. */
 function moveOn(e: KeyboardEvent<HTMLFormElement>) {
   const from = e.target
   if (e.key !== 'Enter' || e.nativeEvent.isComposing || !(from instanceof HTMLInputElement)) return
@@ -34,25 +27,14 @@ const Problem = ({ id, text }: { id: string; text?: string }) =>
     </p>
   ) : null
 
-export function GoalForm({ store, today, goal }: { store: Store; today: string; goal?: Goal }) {
-  const [draft, setDraft] = useState<Goal>(
-    () =>
-      goal ?? {
-        id: newId(),
-        name: '',
-        area: 'Health',
-        why: '',
-        minutes: 15,
-        start: today,
-        due: defaultDue(today),
-        tasks: [],
-        milestones: [],
-      },
-  )
-  /** A new goal has no part of life until one is picked. */
-  const [picked, setPicked] = useState(!!goal)
-  /** Suggested tasks follow the chosen area until one of them is changed. */
-  const [touched, setTouched] = useState(!!goal)
+export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
+  const [draft, setDraft] = useState<Goal>(goal)
+  const kind = draft.kind ?? 'finish'
+  const [amount, setAmountText] = useState({
+    target: goal.amount ? String(goal.amount.target) : '',
+    unit: goal.amount?.unit ?? '',
+    from: goal.amount ? String(goal.amount.from) : '',
+  })
   const [problems, setProblems] = useState<Problems>({})
 
   const set = (part: Partial<Goal>) => {
@@ -60,15 +42,26 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
     setProblems((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !(k in part))))
     setDraft((d) => ({ ...d, ...part }))
   }
-  const setTasks = (tasks: Task[]) => {
-    setTouched(true)
-    set({ tasks })
+  const setAmount = (part: Partial<typeof amount>) => {
+    setProblems(({ amount: _, ...rest }) => rest)
+    setAmountText((x) => ({ ...x, ...part }))
   }
+  const setTasks = (tasks: Task[]) => set({ tasks })
   const editTask = (id: string, part: Partial<Task>) =>
     setTasks(draft.tasks.map((t) => (t.id === id ? { ...t, ...part } : t)))
 
+  const target = readNumber(amount.target)
+  const from = amount.from.trim() ? readNumber(amount.from) : 0
+  const validAmount = Number.isFinite(target) && Number.isFinite(from) && target !== from
+  const { amount: saved, ...rest } = draft
   const tidy: Goal = {
-    ...draft,
+    ...rest,
+    kind,
+    // Moving the start keeps the progress made since, unless nothing has been logged yet.
+    ...(kind === 'number' && validAmount
+      ? { amount: { from, target, unit: amount.unit.trim(), now: saved && saved.now !== saved.from ? saved.now : from } }
+      : {}),
+    due: kind === 'keep' ? seasonEnd(draft.start) : draft.due,
     name: draft.name.trim(),
     why: draft.why.trim(),
     tasks: draft.tasks.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text),
@@ -80,55 +73,60 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
     e.preventDefault()
     const found: Problems = {}
     if (!tidy.name) found.name = 'Write what you want to do.'
-    if (!picked) found.area = 'Pick a part of life.'
+    if (kind === 'number' && !validAmount) found.amount = 'Write two different numbers: where you started and where you want to get to.'
     if (!validDates) found.due = 'Choose a finish date after the day you planted this goal.'
     if (!tidy.tasks.length) found.tasks = 'Add at least one small task.'
+    else if (kind === 'keep' && !tidy.tasks.some((t) => t.days.length)) found.tasks = 'Pick the days for at least one task, so it keeps coming back.'
     setProblems(found)
-    const first = (['name', 'area', 'due', 'tasks'] as const).find((k) => found[k])
+    const first = (['name', 'amount', 'due', 'tasks'] as const).find((k) => found[k])
     if (first) {
       document.getElementById(first)?.focus()
       return
     }
-    store.update(
-      (d) => ({
-        ...d,
-        goals: goal ? d.goals.map((g) => (g.id === goal.id ? tidy : g)) : [...d.goals, tidy],
-      }),
-      goal ? 'Changes saved.' : `Planted ${tidy.name}. Its first task is on Today.`,
-    )
-    location.hash = goal ? `#/goals/${goal.id}` : '#/garden'
+    store.update((d) => ({ ...d, goals: d.goals.map((g) => (g.id === goal.id ? tidy : g)) }), 'Changes saved.')
+    location.hash = `#/goals/${goal.id}`
   }
 
   return (
     <main className="split reverse">
       <form className="main form" onSubmit={save} onKeyDown={moveOn} noValidate>
-        <h1>{goal ? 'Edit goal' : 'Plant a goal'}</h1>
+        <h1>Edit goal</h1>
         <label htmlFor="name">What do you want to do?</label>
         <input id="name" aria-invalid={!!problems.name} aria-describedby="name-problem" maxLength={80} placeholder="Learn to swim laps" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
         <Problem id="name-problem" text={problems.name} />
         <label htmlFor="why">Why does it matter to you? (optional)</label>
         <input id="why" maxLength={200} placeholder="I want to feel strong and calm" value={draft.why} onChange={(e) => set({ why: e.target.value })} />
-        <fieldset aria-describedby="area-problem">
+        <fieldset>
+          <legend>What kind of goal is it?</legend>
+          {KIND_OPTIONS.map(([k, label]) => (
+            <label key={k} className="pill">
+              <input type="radio" name="kind" checked={kind === k} onChange={() => set({ kind: k })} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        {kind === 'number' && (
+          <>
+            <label htmlFor="amount">What number do you want to reach?</label>
+            <input id="amount" inputMode="decimal" maxLength={15} aria-invalid={!!problems.amount} aria-describedby="amount-problem" value={amount.target} onChange={(e) => setAmount({ target: e.target.value })} />
+            <Problem id="amount-problem" text={problems.amount} />
+            <label htmlFor="unit">What are you counting?</label>
+            <input id="unit" maxLength={20} placeholder="$, books or miles" value={amount.unit} onChange={(e) => setAmount({ unit: e.target.value })} />
+            <label htmlFor="from">Where did you start?</label>
+            <input id="from" inputMode="decimal" maxLength={15} placeholder="0" value={amount.from} onChange={(e) => setAmount({ from: e.target.value })} />
+          </>
+        )}
+        <fieldset>
           <legend>Which part of life is it?</legend>
-          {AREAS.map((area, i) => (
+          {AREAS.map((area) => (
             <label key={area} className="pill">
-              <input
-                id={i ? undefined : 'area'}
-                type="radio"
-                name="area"
-                checked={picked && draft.area === area}
-                onChange={() => {
-                  setPicked(true)
-                  set({ area, ...(touched ? {} : { tasks: starters(area) }) })
-                }}
-              />
+              <input type="radio" name="area" checked={draft.area === area} onChange={() => set({ area })} />
               {area}
             </label>
           ))}
-          <Problem id="area-problem" text={problems.area} />
         </fieldset>
         <fieldset>
-          <legend>How much time on a normal day?</legend>
+          <legend>About how long each time?</legend>
           {MINUTES.map((m) => (
             <label key={m} className="pill">
               <input type="radio" name="minutes" checked={draft.minutes === m} onChange={() => set({ minutes: m })} />
@@ -136,13 +134,16 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
             </label>
           ))}
         </fieldset>
-        <label htmlFor="due">When do you want to finish?</label>
-        <input id="due" type="date" aria-invalid={!!problems.due} aria-describedby="due-problem" min={draft.start} value={draft.due} onChange={(e) => set({ due: e.target.value })} />
-        <Problem id="due-problem" text={problems.due} />
+        {kind !== 'keep' && (
+          <>
+            <label htmlFor="due">When do you want to finish?</label>
+            <input id="due" type="date" aria-invalid={!!problems.due} aria-describedby="due-problem" min={draft.start} value={draft.due} onChange={(e) => set({ due: e.target.value })} />
+            <Problem id="due-problem" text={problems.due} />
+          </>
+        )}
 
         <h2>Small tasks</h2>
         <p className="quiet">These show up on Today. Pick days for anything you want to repeat, or leave them off to do it once.</p>
-        {!picked && !draft.tasks.length && <p>Pick a part of life and you'll get a few ideas to start with.</p>}
         {draft.tasks.map((t, i) => (
           <div key={t.id} className="task-edit">
             <div className="row">
@@ -151,20 +152,7 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
                 Remove
               </button>
             </div>
-            <div className="days" role="group" aria-label={`Days for task ${i + 1}`}>
-              {DAYS.map((day, d) => (
-                <button
-                  key={day}
-                  type="button"
-                  aria-label={day}
-                  aria-pressed={t.days.includes(d)}
-                  onClick={() => editTask(t.id, { days: t.days.includes(d) ? t.days.filter((x) => x !== d) : [...t.days, d].sort() })}
-                >
-                  {day[0]}
-                </button>
-              ))}
-              <span className="quiet">{t.days.length ? 'Repeats' : 'Once'}</span>
-            </div>
+            <DayPicker days={t.days} onChange={(days) => editTask(t.id, { days })} label={`Days for task ${i + 1}`} note={t.days.length ? 'Repeats' : 'Once'} />
           </div>
         ))}
         <Problem id="tasks-problem" text={problems.tasks} />
@@ -196,13 +184,13 @@ export function GoalForm({ store, today, goal }: { store: Store; today: string; 
             Almost there! Fill in the parts marked above.
           </p>
         )}
-        <button className="button plum full">{goal ? 'Save changes' : 'Plant it'}</button>
+        <button className="button plum full">Save changes</button>
       </form>
       <aside className="side moss preview">
-        <img src={PHOTOS[draft.area].src} style={{ objectPosition: PHOTOS[draft.area].position }} alt={KINDS[draft.area]} />
-        <h2>{picked ? KINDS[draft.area][0].toUpperCase() + KINDS[draft.area].slice(1) : 'What will you grow?'}</h2>
-        <p>{!picked ? 'Pick a part of life to see its flower' : validDates && tidy.tasks.length ? `Full bloom after ${target(tidy)} small tasks` : 'What this goal looks like in full bloom'}</p>
-        <Flower area={draft.area} p={picked ? 1 : 0.02} />
+        <img src={PHOTOS[draft.area].src} style={{ objectPosition: PHOTOS[draft.area].position }} alt={flowerName(draft.area)} />
+        <h2>{flowerName(draft.area)}</h2>
+        <p>{validDates && tidy.tasks.length && (kind !== 'number' || validAmount) ? promise(tidy) : ''}</p>
+        <Flower area={draft.area} p={1} />
       </aside>
     </main>
   )

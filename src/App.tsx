@@ -5,6 +5,7 @@ import { Garden } from './Garden'
 import { GoalForm } from './GoalForm'
 import { Goals } from './GoalsPage'
 import { CREDITS } from './photos'
+import { Plant } from './Plant'
 import { useStore, useToday } from './store'
 import { Today } from './Today'
 import { Welcome } from './Welcome'
@@ -55,8 +56,8 @@ export function App() {
     if (page === 'garden') return <Garden data={data} today={today} />
     if (page === 'goals') return <Goals store={store} today={today} id={id} />
     if (page === 'check-in') return <CheckInPage store={store} today={today} />
-    if (page === 'plant') return <GoalForm key="new" store={store} today={today} />
-    if (editing) return <GoalForm key={editing.id} store={store} today={today} goal={editing} />
+    if (page === 'plant') return <Plant store={store} today={today} id={id} />
+    if (editing) return <GoalForm key={editing.id} store={store} goal={editing} />
     return <Today store={store} today={today} />
   }
 

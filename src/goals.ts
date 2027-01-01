@@ -1,5 +1,5 @@
 import { addDays, daysBetween, weekday } from './dates'
-import { AREAS, type Area, type Data, type DateString, type Day, type Goal } from './types'
+import { AREAS, type Amount, type Area, type Data, type DateString, type Day, type Goal } from './types'
 
 /** Ready-made first steps for each part of life. Everything can be edited before planting. */
 export const TEMPLATES: Record<Area, { steps: string[]; routine: string }> = {
@@ -38,6 +38,10 @@ export function countWeekdays(days: number[], from: DateString, to: DateString):
       }, 0)
 }
 
+/** A habit's first season, in days. It is twelve whole weeks. */
+const SEASON = 84
+export const seasonEnd = (start: DateString) => addDays(start, SEASON - 1)
+
 /** Small tasks needed for full bloom. One in five repeats can be missed without falling short. */
 export function target(goal: Goal): number {
   const once = goal.tasks.filter((t) => !t.days.length).length
@@ -48,7 +52,49 @@ export function target(goal: Goal): number {
 export const doneCount = (goal: Goal, days: Day[]) =>
   days.reduce((sum, d) => sum + d.done.filter((x) => x.goal === goal.id).length, 0)
 
-export const progress = (goal: Goal, days: Day[]) => Math.min(1, doneCount(goal, days) / target(goal))
+export function progress(goal: Goal, days: Day[]): number {
+  if (goal.amount) {
+    const { from, now, target: to } = goal.amount
+    return from === to ? 1 : Math.min(1, Math.max(0, (now - from) / (to - from)))
+  }
+  return Math.min(1, doneCount(goal, days) / target(goal))
+}
+
+/** "$1,000" or "12 books". */
+export function amountText(n: number, unit: string): string {
+  const number = n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+  if (/^[$€£]$/.test(unit)) return n < 0 ? `-${unit}${number.slice(1)}` : unit + number
+  return unit ? `${number} ${unit}` : number
+}
+
+/** Reads "$1,000" as 1000. NaN when it isn't a number. */
+export function readNumber(text: string): number {
+  const digits = text.replace(/[$€£,\s]/g, '')
+  return digits ? Number(digits) : NaN
+}
+
+const times = (n: number) => `${n} time${n === 1 ? '' : 's'}`
+
+/** How a goal is going, in a few words. */
+export function shortStatus(goal: Goal, days: Day[]): string {
+  return goal.kind === 'keep' ? times(doneCount(goal, days)) : percent(progress(goal, days))
+}
+
+/** How a goal is going, in a sentence. */
+export function status(goal: Goal, days: Day[]): string {
+  if (goal.amount) return `${amountText(goal.amount.now, goal.amount.unit)} now, aiming for ${amountText(goal.amount.target, goal.amount.unit)}`
+  const n = doneCount(goal, days)
+  return goal.kind === 'keep' ? `${times(n)} so far` : `${n} of ${target(goal)} small tasks done`
+}
+
+/** What it takes to get this goal's flower to full bloom. */
+export function promise(goal: Goal): string {
+  if (goal.amount) return `Its flower grows as you get closer to ${amountText(goal.amount.target, goal.amount.unit)}.`
+  if (goal.kind === 'keep') return `No finish line. Its flower is in full bloom after ${times(target(goal))}, and you keep going from there.`
+  return `Full bloom after ${target(goal)} small tasks.`
+}
+
+export const withAmountNow = (goal: Goal & { amount: Amount }, now: number): Goal => ({ ...goal, amount: { ...goal.amount, now } })
 
 /** Rounded down, so nothing says 100% before it is finished. */
 export const percent = (p: number) => `${Math.floor(p * 100 + 1e-9)}%`
@@ -72,7 +118,8 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
 
   for (const goal of data.goals) {
     if (goal.start > date) continue
-    const bloomed = progress(goal, data.days) >= 1
+    // A habit keeps going after its flower is in full bloom.
+    const bloomed = goal.kind !== 'keep' && progress(goal, data.days) >= 1
     const doneNow = (id: string) => done.some((x) => x.task === id)
     const once = goal.tasks.filter((t) => !t.days.length)
     // One step a day: the next one waits until tomorrow.

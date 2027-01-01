@@ -1,0 +1,338 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { addDays, shortDate, toDateString } from './dates'
+import { Flower, flowerName } from './flowers'
+import { TEMPLATES, amountText, promise, readNumber, seasonEnd } from './goals'
+import { DayPicker, when } from './DayPicker'
+import { PHOTOS } from './photos'
+import { newId, type Store } from './store'
+import { AREAS, type Area, type Goal, type GoalKind, type Task } from './types'
+
+export const KIND_OPTIONS: [GoalKind, string, string][] = [
+  ['keep', 'Keep something up', 'No finish line, like lifting weights or reading at night'],
+  ['finish', 'Finish something', 'It has an end, like running a 5K or cleaning out the garage'],
+  ['number', 'Reach a number', 'Something you can count, like saving $1,000 or reading 12 books'],
+]
+const TIMES: [number, string][] = [[5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [90, 'Longer']]
+
+const NAMES: Record<GoalKind, [question: string, example: string]> = {
+  keep: ['What do you want to keep doing?', 'Lift weights'],
+  finish: ['What do you want to finish?', 'Run a 5K'],
+  number: ['What are you working toward?', 'Save for a trip'],
+}
+
+type StepId = 'kind' | 'name' | 'area' | 'amount' | 'steps' | 'days' | 'minutes' | 'due' | 'why' | 'ready'
+const STEPS: Record<GoalKind, StepId[]> = {
+  keep: ['kind', 'name', 'area', 'days', 'minutes', 'why', 'ready'],
+  finish: ['kind', 'name', 'area', 'steps', 'days', 'minutes', 'due', 'why', 'ready'],
+  number: ['kind', 'name', 'area', 'amount', 'days', 'minutes', 'due', 'why', 'ready'],
+}
+
+/** Everything typed or picked so far, as it appears in the boxes. */
+type Answers = {
+  kind?: GoalKind
+  name: string
+  area?: Area
+  target: string
+  unit: string
+  from: string
+  steps: string[]
+  routine: string
+  days: number[]
+  minutes?: number
+  due: string
+  why: string
+}
+const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], routine: '', days: [], due: '', why: '' }
+
+const isDate = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d)
+
+/** What is still missing from a step, or ''. */
+function problemWith(step: StepId, a: Answers, today: string): string {
+  switch (step) {
+    case 'kind':
+      return a.kind ? '' : 'Pick the one that fits best.'
+    case 'name':
+      return a.name.trim() ? '' : 'Write a few words first.'
+    case 'area':
+      return a.area ? '' : 'Pick a part of life.'
+    case 'amount': {
+      const target = readNumber(a.target)
+      const from = a.from.trim() ? readNumber(a.from) : 0
+      if (!Number.isFinite(target)) return 'Write the number you want to reach, like 1000.'
+      if (!Number.isFinite(from)) return 'Write where you are now as a number, or leave it blank for 0.'
+      return target === from ? "You're already there! Pick a number you haven't reached yet." : ''
+    }
+    case 'steps':
+      return a.steps.some((s) => s.trim()) ? '' : 'Write at least one small step.'
+    case 'days':
+      if (a.kind === 'finish' && !a.routine.trim() && !a.days.length) return ''
+      if (a.kind !== 'keep' && !a.routine.trim()) return "Write what you'll do on those days."
+      return a.days.length ? '' : 'Pick at least one day.'
+    case 'minutes':
+      return a.minutes ? '' : 'Pick the closest one.'
+    case 'due':
+      return isDate(a.due) && a.due > today ? '' : 'Pick a day after today.'
+    default:
+      return ''
+  }
+}
+
+function toGoal(a: Answers, today: string): Goal {
+  const kind = a.kind ?? 'finish'
+  const once = kind === 'finish' ? a.steps.filter((s) => s.trim()) : []
+  const routine = kind === 'keep' ? a.name : a.routine
+  const tasks: Task[] = [
+    ...once.map((s) => ({ id: newId(), text: s.trim(), days: [] })),
+    ...(routine.trim() && a.days.length ? [{ id: newId(), text: routine.trim(), days: a.days }] : []),
+  ]
+  const from = readNumber(a.from) || 0
+  // "$1,000" says what is being counted, even with that box left blank.
+  const unit = a.unit.trim() || a.target.match(/[$€£]/)?.[0] || ''
+  return {
+    id: newId(),
+    name: a.name.trim(),
+    area: a.area ?? 'Health',
+    kind,
+    ...(kind === 'number' ? { amount: { from, now: from, target: readNumber(a.target), unit } } : {}),
+    why: a.why.trim(),
+    minutes: a.minutes ?? 15,
+    start: today,
+    due: kind === 'keep' ? seasonEnd(today) : a.due,
+    tasks,
+    milestones: [],
+  }
+}
+
+/** Ready-made finish dates. */
+function dueOptions(today: string): [date: string, label: string][] {
+  const inMonths = (n: number) => {
+    const [y, m, d] = today.split('-').map(Number)
+    // The last day of the month when it has no such day, like February 30.
+    const last = new Date(y, m - 1 + n + 1, 0).getDate()
+    return toDateString(new Date(y, m - 1 + n, Math.min(d, last), 12))
+  }
+  const year = Number(today.slice(0, 4)) + (today.slice(5, 7) === '12' ? 1 : 0)
+  return [
+    [inMonths(1), 'In a month'],
+    [inMonths(3), 'In 3 months'],
+    [inMonths(6), 'In 6 months'],
+    [`${year}-12-31`, `End of ${year}`],
+  ]
+}
+
+/** Planting a goal, one question at a time. `id` is the question number from the address. */
+export function Plant({ store, today, id }: { store: Store; today: string; id: string }) {
+  const [a, setA] = useState<Answers>(BLANK)
+  const [problem, setProblem] = useState('')
+  /** Changing one answer from the last page comes straight back to it. */
+  const [changing, setChanging] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+
+  const steps = STEPS[a.kind ?? 'keep']
+  // Never further than the first question without an answer.
+  const firstGap = steps.findIndex((s) => problemWith(s, a, today))
+  const furthest = firstGap < 0 ? steps.length - 1 : firstGap
+  const index = Math.min(Math.max(0, (Number(id) || 1) - 1), furthest)
+  const step = steps[index]
+
+  // An address past the first gap would jump ahead as soon as that gap was filled.
+  useEffect(() => {
+    if (id && Number(id) !== index + 1) location.replace(`#/plant/${index + 1}`)
+  }, [id, index])
+
+  const shown = useRef(index)
+  useEffect(() => {
+    setProblem('')
+    if (shown.current === index) return
+    shown.current = index
+    const box = form.current?.querySelector<HTMLElement>('input:not([type])') ?? form.current?.querySelector('h1')
+    box?.focus()
+    window.scrollTo(0, 0)
+  }, [index])
+
+  const set = (part: Partial<Answers>) => {
+    setProblem('')
+    setA((old) => ({ ...old, ...part }))
+  }
+  const go = (to: number) => {
+    location.hash = `#/plant/${to + 1}`
+  }
+
+  function next(e: FormEvent) {
+    e.preventDefault()
+    const missing = problemWith(step, a, today)
+    if (missing) return setProblem(missing)
+    if (step !== 'ready') {
+      if (changing) setChanging(false)
+      return go(changing ? steps.length - 1 : index + 1)
+    }
+    const goal = toGoal(a, today)
+    store.update((d) => ({ ...d, goals: [...d.goals, goal] }), `Planted ${goal.name}.`)
+    // Replaced, so Back doesn't return to a finished quiz.
+    location.replace('#/garden')
+  }
+
+  /** Enter goes to the next box on the page, if there is one, before the next question. */
+  function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return
+    const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement>('input:not([type])')]
+    const at = boxes.indexOf(e.target)
+    if (at < 0 || at === boxes.length - 1) return
+    e.preventDefault()
+    boxes[at + 1].focus()
+  }
+
+  const choice = <T extends string | number>(name: string, value: T, picked: T | undefined, onPick: () => void, label: string, more = '') => (
+    <label key={value} className="option">
+      <input type="radio" name={name} checked={picked === value} onChange={onPick} />
+      <strong>{label}</strong>
+      {more && <span>{more}</span>}
+    </label>
+  )
+
+  function question(): [title: string, hint: string, body: ReactNode] {
+    switch (step) {
+      case 'kind':
+        return ['What kind of goal is it?', '', (
+          <div className="options">{KIND_OPTIONS.map(([k, label, more]) => choice('kind', k, a.kind, () => set({ kind: k }), label, more))}</div>
+        )]
+      case 'name': {
+        const [title, example] = NAMES[a.kind ?? 'keep']
+        return [title, '', (
+          <input aria-labelledby="question" aria-describedby="problem" maxLength={80} placeholder={example} value={a.name} onChange={(e) => set({ name: e.target.value })} />
+        )]
+      }
+      case 'area':
+        return ['Which part of life is it for?', 'Each one grows a different flower.', (
+          <div className="options two">{AREAS.map((x) => choice('area', x, a.area, () => set({ area: x }), x, flowerName(x)))}</div>
+        )]
+      case 'amount':
+        return ['What number do you want to reach?', '', (
+          <>
+            <label htmlFor="target">The number</label>
+            <input id="target" inputMode="decimal" aria-describedby="problem" maxLength={15} placeholder="1000" value={a.target} onChange={(e) => set({ target: e.target.value })} />
+            <label htmlFor="unit">What are you counting?</label>
+            <input id="unit" maxLength={20} placeholder="$, books or miles" value={a.unit} onChange={(e) => set({ unit: e.target.value })} />
+            <label htmlFor="from">Where are you now?</label>
+            <input id="from" inputMode="decimal" maxLength={15} placeholder="0" value={a.from} onChange={(e) => set({ from: e.target.value })} />
+          </>
+        )]
+      case 'steps':
+        return ['What are the first few small steps?', "One shows up on Today at a time, in this order. You don't need to fill in all of them.", (
+          <>
+            {a.steps.map((s, i) => (
+              <input key={i} aria-label={`Step ${i + 1}`} aria-describedby="problem" maxLength={120} placeholder={i < 2 ? TEMPLATES[a.area ?? 'Health'].steps[i] : ''} value={s}
+                onChange={(e) => set({ steps: a.steps.map((x, j) => (j === i ? e.target.value : x)) })} />
+            ))}
+            <button type="button" className="link start" onClick={() => set({ steps: [...a.steps, ''] })}>
+              Add another step
+            </button>
+          </>
+        )]
+      case 'days':
+        if (a.kind === 'keep')
+          return ['Which days will you do it?', "It will show up on Today on these days. It's fine to miss some.", (
+            <DayPicker days={a.days} onChange={(days) => set({ days })} label="Days" />
+          )]
+        return [
+          a.kind === 'number' ? 'What will you do to get there?' : 'Will you do something for it every week?',
+          a.kind === 'number' ? 'Something small you can repeat.' : 'You can skip this if the steps are enough.',
+          <>
+            <input aria-labelledby="question" aria-describedby="problem" maxLength={120} placeholder={TEMPLATES[a.area ?? 'Health'].routine} value={a.routine} onChange={(e) => set({ routine: e.target.value })} />
+            <p className="ask">On which days?</p>
+            <DayPicker days={a.days} onChange={(days) => set({ days })} label="Days" />
+          </>,
+        ]
+      case 'minutes':
+        return ['About how long will it take each time?', 'Small is good. You can always do more.', (
+          <div className="options two">{TIMES.map(([m, label]) => choice('minutes', m, a.minutes, () => set({ minutes: m }), label))}</div>
+        )]
+      case 'due':
+        return ['When do you want to get there?', '', (
+          <>
+            <div className="options two">{dueOptions(today).map(([date, label]) => choice('due', date, a.due, () => set({ due: date }), label, shortDate(date)))}</div>
+            <label htmlFor="due">Or pick a day</label>
+            <input id="due" type="date" min={addDays(today, 1)} aria-describedby="problem" value={a.due} onChange={(e) => set({ due: e.target.value })} />
+          </>
+        )]
+      case 'why':
+        return ['Why does it matter to you?', "You'll see this next to your goal when you need a reminder. You can skip it.", (
+          <input aria-labelledby="question" maxLength={200} placeholder="I want to feel strong and calm" value={a.why} onChange={(e) => set({ why: e.target.value })} />
+        )]
+      case 'ready': {
+        const goal = toGoal(a, today)
+        const answers: Partial<Record<StepId, [label: string, value: string]>> = {
+          kind: ['Kind', KIND_OPTIONS.find(([k]) => k === a.kind)?.[1] ?? ''],
+          name: ['Goal', goal.name],
+          area: ['Part of life', goal.area],
+          amount: ['Number', goal.amount ? `${amountText(goal.amount.target, goal.amount.unit)}, starting from ${amountText(goal.amount.from, goal.amount.unit)}` : ''],
+          steps: ['First steps', a.steps.filter((s) => s.trim()).join(', ')],
+          days: a.kind === 'keep' ? ['Days', when(a.days)] : ['Every week', a.days.length ? `${a.routine.trim()}: ${when(a.days)}` : 'Nothing'],
+          minutes: ['Each time', TIMES.find(([m]) => m === a.minutes)?.[1] ?? ''],
+          due: ['Finish by', isDate(a.due) ? shortDate(a.due) : ''],
+          why: ['Why', goal.why || 'Skipped'],
+        }
+        return ['Ready to plant it?', promise(goal), (
+          <ul className="lines answers">
+            {steps.map((s, i) => {
+              const answer = answers[s]
+              return answer && (
+                <li key={s}>
+                  <span>
+                    <span className="quiet">{answer[0]}</span>
+                    {answer[1]}
+                  </span>
+                  <button type="button" className="link" aria-label={`Change ${answer[0]}`} onClick={() => { setChanging(true); go(i) }}>
+                    Change
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )]
+      }
+    }
+  }
+
+  const [title, hint, body] = question()
+  const skippable = (step === 'why' && !a.why.trim()) || (step === 'days' && a.kind === 'finish' && !a.routine.trim() && !a.days.length)
+  return (
+    <main className="split reverse">
+      <form ref={form} className="main form quiz" onSubmit={next} onKeyDown={onKeyDown} noValidate>
+        <div className="quiz-top">
+          <span className="bar plum-bar" aria-hidden="true">
+            {/* How long the quiz is depends on the first answer. */}
+            <span style={{ width: `${(a.kind ? index / (steps.length - 1) : 0) * 100}%` }} />
+          </span>
+          {a.kind && step !== 'ready' && (
+            <span className="quiet">
+              {index + 1} of {steps.length - 1}
+            </span>
+          )}
+        </div>
+        <h1 id="question" tabIndex={-1}>
+          {title}
+        </h1>
+        {hint && <p>{hint}</p>}
+        {body}
+        <p id="problem" className="problem" role="alert">
+          {problem}
+        </p>
+        <div className="quiz-buttons">
+          {index > 0 && !changing && (
+            <button type="button" className="button outline" onClick={() => go(index - 1)}>
+              Back
+            </button>
+          )}
+          <button className="button plum">{step === 'ready' ? 'Plant it' : changing ? 'Done' : skippable ? 'Skip' : 'Next'}</button>
+        </div>
+      </form>
+      <aside className={`side moss preview${step === 'area' || step === 'ready' ? '' : ' wide-only'}`}>
+        <img src={PHOTOS[a.area ?? 'Health'].src} style={{ objectPosition: PHOTOS[a.area ?? 'Health'].position }} alt={a.area ? flowerName(a.area) : ''} />
+        <h2>{a.area ? flowerName(a.area) : 'What will you grow?'}</h2>
+        <p>{a.area ? a.name.trim() : 'Your flower depends on your answers'}</p>
+        <Flower area={a.area ?? 'Health'} p={a.area ? 1 : 0.02} />
+      </aside>
+    </main>
+  )
+}

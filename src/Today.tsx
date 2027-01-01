@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import lily from './assets/lily-hero.webp'
 import { longDate } from './dates'
 import { Flower } from './flowers'
-import { bloomMessage, doneCount, progress, stage, target, todayTasks, toggleTask, type TodayTask } from './goals'
+import { bloomMessage, progress, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
 import { newId, type Store } from './store'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
@@ -94,6 +94,11 @@ export function Today({ store, today }: { store: Store; today: string }) {
                   </span>
                   <span className="quiet">{t.minutes} min</span>
                 </label>
+                {data.goals.some((g) => g.id === t.goal && g.amount) && (
+                  <a className="link" href={`#/goals/${t.goal}`}>
+                    Update number
+                  </a>
+                )}
                 {!t.goal && !t.done && (
                   <button className="link" onClick={() => removeExtra(t)} aria-label={`Remove ${t.text}`}>
                     Remove
@@ -119,9 +124,7 @@ export function Today({ store, today }: { store: Store; today: string }) {
             <h2>{stage(p)}</h2>
             <span>{focus.name}</span>
             <Flower area={focus.area} p={p} ground />
-            <strong>
-              {doneCount(focus, data.days)} of {target(focus)} small tasks done
-            </strong>
+            <strong>{status(focus, data.days)}</strong>
           </a>
         )}
       </div>

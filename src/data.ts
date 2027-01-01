@@ -1,4 +1,4 @@
-import { AREAS, type CheckIn, type Data, type Day, type Extra, type Goal } from './types'
+import { AREAS, GOAL_KINDS, type CheckIn, type Data, type Day, type Extra, type Goal } from './types'
 
 export const EMPTY: Data = { version: 1, goals: [], extras: [], days: [], checkIns: [] }
 
@@ -25,11 +25,15 @@ const hasDates = (v: Record<string, unknown>, ...keys: string[]) =>
 const isListOf = (v: unknown, test: (x: Record<string, unknown>) => boolean) =>
   Array.isArray(v) && v.every((x) => isObject(x) && test(x))
 
+const isAmount = (a: unknown) => isObject(a) && hasNumbers(a, 'from', 'now', 'target') && hasStrings(a, 'unit')
+
 const isGoal = (g: unknown): g is Goal =>
   isObject(g) &&
   hasId(g) &&
   hasStrings(g, 'name', 'why') &&
   (AREAS as readonly unknown[]).includes(g.area) &&
+  (g.kind === undefined || (GOAL_KINDS as readonly unknown[]).includes(g.kind)) &&
+  (g.kind === 'number' ? isAmount(g.amount) : g.amount === undefined) &&
   hasNumbers(g, 'minutes') &&
   hasDates(g, 'start', 'due') &&
   isListOf(
