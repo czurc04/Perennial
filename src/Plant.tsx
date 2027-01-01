@@ -8,14 +8,14 @@ import { newId, type Store } from './store'
 import { AREAS, type Area, type Goal, type GoalKind, type Task } from './types'
 
 export const KIND_OPTIONS: [GoalKind, string, string][] = [
-  ['keep', 'Keep something up', 'No finish line, like lifting weights or reading at night'],
+  ['keep', 'Do something regularly', 'Start a habit or stick with one, like lifting weights or reading at night'],
   ['finish', 'Finish something', 'It has an end, like running a 5K or cleaning out the garage'],
   ['number', 'Reach a number', 'Something you can count, like saving $1,000 or reading 12 books'],
 ]
 const TIMES: [number, string][] = [[5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [90, 'Longer']]
 
 const NAMES: Record<GoalKind, [question: string, example: string]> = {
-  keep: ['What do you want to keep doing?', 'Lift weights'],
+  keep: ['What do you want to do regularly?', 'Lift weights'],
   finish: ['What do you want to finish?', 'Run a 5K'],
   number: ['What are you working toward?', 'Save for a trip'],
 }
