@@ -2,7 +2,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { DayPicker } from './DayPicker'
 import { QUICK_TIMES, durationText, readDuration } from './duration'
 import { Flower, flowerName } from './flowers'
-import { promise, readNumber, seasonEnd } from './goals'
+import { promise, readNumber, repeats, seasonEnd } from './goals'
 import { PHOTOS } from './photos'
 import { KIND_OPTIONS } from './Plant'
 import { newId, type Store } from './store'
@@ -54,8 +54,7 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
     setDraft((d) => ({ ...d, minutes }))
   }
   const setTasks = (tasks: Task[]) => set({ tasks })
-  const editTask = (id: string, part: Partial<Task>) =>
-    setTasks(draft.tasks.map((t) => (t.id === id ? { ...t, ...part } : t)))
+  const editTask = (task: Task) => setTasks(draft.tasks.map((t) => (t.id === task.id ? task : t)))
 
   const target = readNumber(amount.target)
   const from = amount.from.trim() ? readNumber(amount.from) : 0
@@ -88,7 +87,7 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
     if (!tidy.minutes) found.longer = 'Write how long, like 90 minutes or 2 hours.'
     if (!validDates) found.due = 'Choose a finish date after the day you planted this goal.'
     if (!tidy.tasks.length) found.tasks = 'Add at least one small task.'
-    else if (kind === 'keep' && !tidy.tasks.some((t) => t.days.length)) found.tasks = 'Pick the days for at least one task, so it keeps coming back.'
+    else if (kind === 'keep' && !tidy.tasks.some(repeats)) found.tasks = 'Pick when to do at least one task, so it keeps coming back.'
     setProblems(found)
     const first = (['name', 'amount', 'longer', 'due', 'tasks'] as const).find((k) => found[k])
     if (first) {
@@ -166,16 +165,16 @@ export function GoalForm({ store, goal }: { store: Store; goal: Goal }) {
         )}
 
         <h2>Small tasks</h2>
-        <p className="quiet">These show up on Today. Pick days for anything you want to repeat, or leave them off to do it once.</p>
+        <p className="quiet">These show up on Today. Pick days for anything you want to repeat, or any time in the week if the day doesn't matter. Leave them off to do it once.</p>
         {draft.tasks.map((t, i) => (
           <div key={t.id} className="task-edit">
             <div className="row">
-              <input aria-label={`Task ${i + 1}`} maxLength={120} value={t.text} onChange={(e) => editTask(t.id, { text: e.target.value })} />
+              <input aria-label={`Task ${i + 1}`} maxLength={120} value={t.text} onChange={(e) => editTask({ ...t, text: e.target.value })} />
               <button type="button" className="link" aria-label={`Remove task ${i + 1}`} onClick={() => setTasks(draft.tasks.filter((x) => x.id !== t.id))}>
                 Remove
               </button>
             </div>
-            <DayPicker days={t.days} onChange={(days) => editTask(t.id, { days })} label={`Days for task ${i + 1}`} note={t.days.length ? 'Repeats' : 'Once'} />
+            <DayPicker plan={t} onChange={(plan) => editTask({ id: t.id, text: t.text, ...plan })} label={`When to do task ${i + 1}`} note={repeats(t) ? 'Repeats' : 'Once'} />
           </div>
         ))}
         <Problem id="tasks-problem" text={problems.tasks} />

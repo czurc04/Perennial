@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EMPTY, apply, diff, isItem, toItems } from './data'
 import { addDays, lastSunday, weekday } from './dates'
-import { bloomMessage, countWeekdays, amountText, doneCount, firstDay, lastWeek, logAmount, pace, percent, progress, readNumber, seasonEnd, status, target, todayTasks, toggleTask, yearDots } from './goals'
+import { bloomMessage, countWeekdays, amountText, doneCount, firstDay, lastWeek, logAmount, pace, percent, progress, readNumber, seasonEnd, status, target, todayTasks, weekTasks, toggleTask, yearDots } from './goals'
 import type { Data, Goal, Task } from './types'
 
 const goal = (part: Partial<Goal> = {}): Goal => ({
@@ -81,6 +81,29 @@ describe('today', () => {
     d = check(d, '2027-01-05', 'x', '')
     expect(ids(d, '2027-01-05')).toEqual(['x'])
     expect(ids(d, '2027-01-06')).toEqual([])
+  })
+  test('a weekly task is done once, on any day, and starts fresh on Monday', () => {
+    const g = goal({ kind: 'keep', due: '2027-03-25', tasks: [{ id: 'w', text: 'w', days: [], weekly: true }, repeat('r', 3)] })
+    const start = garden(g)
+    // Ten of twelve weeks for each, and it isn't one of the day's own tasks.
+    expect(target(g)).toBe(20)
+    expect(ids(start, '2027-01-06')).toEqual(['r'])
+    expect(weekTasks(start, '2027-01-06')).toMatchObject([{ id: 'w', done: false }])
+    // Left for later, it doesn't make Wednesday look unfinished.
+    expect(check(start, '2027-01-06', 'r').days[0]).toMatchObject({ of: 1 })
+    // Done on Tuesday, a day with nothing else.
+    const d = check(start, '2027-01-05', 'w')
+    expect(d.days[0]).toMatchObject({ date: '2027-01-05', of: 1 })
+    expect(weekTasks(d, '2027-01-04')).toMatchObject([{ done: true, on: '2027-01-05' }])
+    expect(weekTasks(d, '2027-01-10')).toMatchObject([{ done: true, on: '2027-01-05' }])
+    expect(weekTasks(d, '2027-01-11')).toMatchObject([{ done: false }])
+    expect(weekTasks(d, '2027-01-03')).toMatchObject([{ done: false }])
+    expect(lastWeek(d, '2027-01-10').Health).toEqual({ goals: 1, done: 1, of: 2 })
+    expect(doneCount(g, d.days)).toBe(1)
+    expect(check(d, '2027-01-05', 'w')).toEqual(start)
+    expect([...toItems(d).values()].every(isItem)).toBe(true)
+    // Doing it on Wednesday doesn't cover for that day's own task.
+    expect(yearDots(check(start, '2027-01-06', 'w'), 2027, '2027-01-08')[0].dots[5].kind).toBe('some')
   })
   test('a past day can be filled in later, and counts like any other', () => {
     const g = goal({ tasks: [once('a'), repeat('r', 1)] })

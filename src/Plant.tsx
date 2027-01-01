@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { addDays, shortDate, toDateString } from './dates'
 import { QUICK_TIMES, durationText, readDuration } from './duration'
 import { Flower, flowerName } from './flowers'
-import { TEMPLATES, amountText, pace, promise, readNumber, seasonEnd } from './goals'
+import { TEMPLATES, amountText, pace, promise, readNumber, repeats, seasonEnd } from './goals'
 import { DayPicker, when } from './DayPicker'
 import { PHOTOS } from './photos'
 import { newId, type Store } from './store'
-import { AREAS, type Area, type Goal, type GoalKind, type Task } from './types'
+import { AREAS, type Area, type Goal, type GoalKind, type Plan, type Task } from './types'
 
 export const KIND_OPTIONS: [GoalKind, string, string][] = [
   ['keep', 'Do something regularly', 'Start a habit or stick with one, like lifting weights or reading at night'],
@@ -39,15 +39,21 @@ type Answers = {
   /** Whether a habit has smaller tasks, and what they are. */
   hasHelpers?: 'yes' | 'no'
   helpers: string[]
+  /** When to do each smaller task, in the same order. */
+  plans: Plan[]
   routine: string
-  days: number[]
+  plan: Plan
   minutes?: number | 'longer'
   /** How long, when it is longer than the ready-made times. */
   longer: string
   due: string
   why: string
 }
-const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], helpers: ['', ''], routine: '', days: [], longer: '', due: '', why: '' }
+const BLANK: Answers = { name: '', target: '', unit: '', from: '', steps: ['', '', ''], helpers: ['', ''], plans: [], routine: '', plan: { days: [] }, longer: '', due: '', why: '' }
+
+/** The smaller tasks that were written, each with when to do it. */
+const helpersOf = (a: Answers) =>
+  a.kind !== 'keep' || a.hasHelpers !== 'yes' ? [] : a.helpers.map((s, i) => ({ i, text: s.trim(), plan: a.plans[i] ?? { days: [] } })).filter((h) => h.text)
 
 const minutesOf = (a: Answers) => (a.minutes === 'longer' ? readDuration(a.longer) : (a.minutes ?? NaN))
 const isDate = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d)
@@ -74,9 +80,10 @@ function problemWith(step: StepId, a: Answers, today: string): string {
       if (!a.hasHelpers) return 'Pick yes or no.'
       return a.hasHelpers === 'no' || a.helpers.some((s) => s.trim()) ? '' : 'Write at least one, or pick no.'
     case 'days':
-      if (a.kind === 'finish' && !a.routine.trim() && !a.days.length) return ''
-      if (a.kind !== 'keep' && !a.routine.trim()) return "Write what you'll do on those days."
-      return a.days.length ? '' : 'Pick at least one day.'
+      if (helpersOf(a).length) return helpersOf(a).every((h) => repeats(h.plan)) ? '' : 'Pick when for each one. Any time in the week works too.'
+      if (a.kind === 'finish' && !a.routine.trim() && !repeats(a.plan)) return ''
+      if (a.kind !== 'keep' && !a.routine.trim()) return "Write what you'll do."
+      return repeats(a.plan) ? '' : 'Pick at least one day, or any time in the week.'
     case 'minutes':
       if (!a.minutes) return 'Pick the closest one.'
       return minutesOf(a) ? '' : 'Write how long, like 90 minutes or 2 hours.'
@@ -90,12 +97,12 @@ function problemWith(step: StepId, a: Answers, today: string): string {
 function toGoal(a: Answers, today: string): Goal {
   const kind = a.kind ?? 'finish'
   const once = kind === 'finish' ? a.steps.filter((s) => s.trim()) : []
-  const helpers = a.hasHelpers === 'yes' ? a.helpers.filter((s) => s.trim()) : []
+  const helpers = helpersOf(a)
   // A habit with no smaller tasks is its own task.
-  const repeats = kind !== 'keep' ? [a.routine] : helpers.length ? helpers : [a.name]
+  const regular = helpers.length ? helpers : [{ text: (kind === 'keep' ? a.name : a.routine).trim(), plan: a.plan }]
   const tasks: Task[] = [
     ...once.map((s) => ({ id: newId(), text: s.trim(), days: [] })),
-    ...(a.days.length ? repeats.filter((s) => s.trim()).map((s) => ({ id: newId(), text: s.trim(), days: a.days })) : []),
+    ...regular.filter((r) => r.text && repeats(r.plan)).map((r) => ({ id: newId(), text: r.text, ...r.plan })),
   ]
   const from = readNumber(a.from) || 0
   // "$1,000" says what is being counted, even with that box left blank.
@@ -271,17 +278,28 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           </>
         )]
       case 'days':
+        if (helpersOf(a).length)
+          return ['When will you do each one?', "Pick days, or any time in the week if the day doesn't matter.", (
+            <>
+              {helpersOf(a).map((h) => (
+                <div key={h.i}>
+                  <p className="ask">{h.text}</p>
+                  <DayPicker plan={h.plan} onChange={(plan) => set({ plans: a.helpers.map((_, j) => (j === h.i ? plan : (a.plans[j] ?? { days: [] }))) })} label={h.text} />
+                </div>
+              ))}
+            </>
+          )]
         if (a.kind === 'keep')
-          return [a.hasHelpers === 'yes' ? 'Which days will you do them?' : 'Which days will you do it?', a.hasHelpers === 'yes' ? "They'll show up on Today on these days. You can give each one its own days later, from Edit goal." : "It will show up on Today on these days. It's fine to miss some.", (
-            <DayPicker days={a.days} onChange={(days) => set({ days })} label="Days" />
+          return ['When will you do it?', "Pick days, or any time in the week if the day doesn't matter. It's fine to miss some.", (
+            <DayPicker plan={a.plan} onChange={(plan) => set({ plan })} label="When" />
           )]
         return [
           a.kind === 'number' ? 'What will you do to get there?' : 'Will you do something for it every week?',
           a.kind === 'number' ? (each ? `You need ${each}. Pick something small you can repeat.` : 'Something small you can repeat.') : 'You can skip this if the steps are enough.',
           <>
             <input aria-labelledby="question" aria-describedby="problem" maxLength={120} placeholder={TEMPLATES[a.area ?? 'Health'].routine} value={a.routine} onChange={(e) => set({ routine: e.target.value })} />
-            <p className="ask">On which days?</p>
-            <DayPicker days={a.days} onChange={(days) => set({ days })} label="Days" />
+            <p className="ask">When?</p>
+            <DayPicker plan={a.plan} onChange={(plan) => set({ plan })} label="When" />
           </>,
         ]
       case 'minutes':
@@ -321,7 +339,11 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
           amount: ['Number', goal.amount ? `${amountText(goal.amount.target, goal.amount.unit)}, starting from ${amountText(goal.amount.from, goal.amount.unit)}` : ''],
           steps: ['First steps', a.steps.filter((s) => s.trim()).join(', ')],
           helpers: ['Smaller tasks', a.hasHelpers === 'yes' ? a.helpers.filter((s) => s.trim()).join(', ') : 'None'],
-          days: a.kind === 'keep' ? ['Days', when(a.days)] : ['Every week', a.days.length ? `${a.routine.trim()}: ${when(a.days)}` : 'Nothing'],
+          days: helpersOf(a).length
+            ? ['When', helpersOf(a).map((h) => `${h.text}: ${when(h.plan)}`).join('. ')]
+            : a.kind === 'keep'
+              ? ['When', when(a.plan)]
+              : ['Every week', repeats(a.plan) ? `${a.routine.trim()}: ${when(a.plan)}` : 'Nothing'],
           minutes: ['Each time', durationText(goal.minutes)],
           due: ['Finish by', isDate(a.due) ? shortDate(a.due) : ''],
           why: ['Why', goal.why || 'Skipped'],
@@ -349,7 +371,7 @@ export function Plant({ store, today, id }: { store: Store; today: string; id: s
   }
 
   const [title, hint, body] = question()
-  const skippable = (step === 'why' && !a.why.trim()) || (step === 'days' && a.kind === 'finish' && !a.routine.trim() && !a.days.length)
+  const skippable = (step === 'why' && !a.why.trim()) || (step === 'days' && a.kind === 'finish' && !a.routine.trim() && !repeats(a.plan))
   return (
     <main className="split reverse">
       <form ref={form} className="main form quiz" onSubmit={next} onKeyDown={onKeyDown} noValidate>

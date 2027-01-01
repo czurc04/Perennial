@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import lily from './assets/lily-hero.webp'
-import { addDays, daysBetween, longDate, parseDate } from './dates'
+import { addDays, daysBetween, longDate, parseDate, weekStart } from './dates'
 import { durationText } from './duration'
 import { Flower } from './flowers'
-import { amountText, bloomMessage, firstDay, logAmount, progress, readNumber, stage, status, todayTasks, toggleTask, type TodayTask } from './goals'
+import { amountText, bloomMessage, firstDay, logAmount, progress, readNumber, stage, status, todayTasks, toggleTask, weekTasks, type TodayTask } from './goals'
 import { newId, type Store } from './store'
 import type { Amount } from './types'
 
@@ -42,6 +42,8 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
   const { data } = store
   const past = date < today
   const tasks = todayTasks(data, date)
+  const weekly = weekTasks(data, date)
+  const weeklyLeft = weekly.filter((t) => !t.done).length
   const done = tasks.filter((t) => t.done).length
   const left = tasks.length - done
   const [picked, setPicked] = useState('')
@@ -49,7 +51,7 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
   /** The finished task being asked about. */
   const [asking, setAsking] = useState('')
 
-  const suggested = tasks.find((t) => t.goal && !t.done) ?? tasks.find((t) => t.goal)
+  const suggested = [...tasks, ...weekly].find((t) => t.goal && !t.done) ?? [...tasks, ...weekly].find((t) => t.goal)
   const focus = data.goals.find((g) => g.id === picked) ?? data.goals.find((g) => g.id === suggested?.goal) ?? data.goals[0]
   const p = focus ? progress(focus, data.days) : 0
 
@@ -60,20 +62,20 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
     return !!amount && amount.target > amount.from
   }
 
-  function addAmount(task: TodayTask, n: number) {
-    const next = logAmount(data, date, task, n)
+  function addAmount(task: TodayTask, n: number, on: string) {
+    const next = logAmount(data, on, task, n)
     const amount = next.goals.find((g) => g.id === task.goal)?.amount
     setAsking('')
     store.update(
-      (d) => logAmount(d, date, task, n),
+      (d) => logAmount(d, on, task, n),
       bloomMessage(data, next, task.goal) || (amount ? `Added. You're at ${amountText(amount.now, amount.unit)}.` : ''),
     )
   }
 
-  function toggle(task: TodayTask) {
+  function toggle(task: TodayTask, on: string) {
     if (task.goal) setPicked(task.goal)
     setAsking(!task.done && countsUp(task) ? task.id : '')
-    store.update((d) => toggleTask(d, date, task), bloomMessage(data, toggleTask(data, date, task), task.goal))
+    store.update((d) => toggleTask(d, on, task), bloomMessage(data, toggleTask(data, on, task), task.goal))
   }
 
   function add(e: FormEvent) {
@@ -97,7 +99,9 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
   const line = !data.goals.length
     ? 'Plant your first goal and it will start as a seedling.'
     : !tasks.length
-      ? 'A rest day. Your flowers will be here tomorrow.'
+      ? weeklyLeft
+        ? `You still have ${weeklyLeft === 1 ? 'one thing' : `${weeklyLeft} things`} for this week, whenever you like.`
+        : 'A rest day. Your flowers will be here tomorrow.'
       : left
         ? 'Finish a task and its flower grows a little.'
         : 'Everything got some care. Enjoy the rest of your day.'
@@ -112,6 +116,40 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
     const day = data.days.find((x) => x.date === d)
     return !day ? '' : day.done.length >= day.of ? ' all' : ' some'
   }
+
+  /** `on` is the day it counts toward, which for a weekly task may be earlier in the week. */
+  const row = (t: TodayTask, on = date) => (
+    <li key={t.id}>
+      <label>
+        <input type="checkbox" checked={t.done} onChange={() => toggle(t, on)} />
+        <span className="task-text">
+          <strong>{t.text}</strong>
+          {t.from !== t.text && <span>{t.from}</span>}
+          {t.done && on !== date && <span>Done {parseDate(on).toLocaleDateString('en-US', { weekday: 'long' })}</span>}
+          {t.added !== undefined && <span>Added {amountText(t.added, amountFor(t)?.unit ?? '')}</span>}
+        </span>
+        <span className="quiet">{durationText(t.minutes)}</span>
+      </label>
+      {t.done && countsUp(t) && asking !== t.id ? (
+        <button className="link" onClick={() => setAsking(t.id)}>
+          {t.added === undefined ? 'Add amount' : 'Change'}
+        </button>
+      ) : (
+        amountFor(t) &&
+        asking !== t.id && (
+          <a className="link" href={`#/goals/${t.goal}`}>
+            Update number
+          </a>
+        )
+      )}
+      {asking === t.id && t.done && <AddAmount amount={amountFor(t)!} onAdd={(n) => addAmount(t, n, on)} onSkip={() => setAsking('')} />}
+      {!t.goal && !t.done && (
+        <button className="link" onClick={() => removeExtra(t)} aria-label={`Remove ${t.text}`}>
+          Remove
+        </button>
+      )}
+    </li>
+  )
 
   return (
     <main>
@@ -164,7 +202,7 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
             </div>
           )}
           <h1>{past ? (date === addDays(today, -1) ? `Yesterday, ${longDate(date)}` : longDate(date)) : headline}</h1>
-          <p>{!past ? line : tasks.length ? 'Forgot to check something off? It still counts.' : 'Nothing was planned this day.'}</p>
+          <p>{!past ? line : tasks.length || weekly.length ? 'Forgot to check something off? It still counts.' : 'Nothing was planned this day.'}</p>
           {!past && !data.goals.length && (
             <a className="button pink" href="#/plant">
               Plant a goal
@@ -191,37 +229,7 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
         <section className="wide">
           {(!past || tasks.length > 0) && <h2>{past ? 'What did you do?' : 'Today'}</h2>}
           <ul className="tasks">
-            {tasks.map((t) => (
-              <li key={t.id}>
-                <label>
-                  <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-                  <span className="task-text">
-                    <strong>{t.text}</strong>
-                    {t.from !== t.text && <span>{t.from}</span>}
-                    {t.added !== undefined && <span>Added {amountText(t.added, amountFor(t)?.unit ?? '')}</span>}
-                  </span>
-                  <span className="quiet">{durationText(t.minutes)}</span>
-                </label>
-                {t.done && countsUp(t) && asking !== t.id ? (
-                  <button className="link" onClick={() => setAsking(t.id)}>
-                    {t.added === undefined ? 'Add amount' : 'Change'}
-                  </button>
-                ) : (
-                  amountFor(t) &&
-                  asking !== t.id && (
-                    <a className="link" href={`#/goals/${t.goal}`}>
-                      Update number
-                    </a>
-                  )
-                )}
-                {asking === t.id && t.done && <AddAmount amount={amountFor(t)!} onAdd={(n) => addAmount(t, n)} onSkip={() => setAsking('')} />}
-                {!t.goal && !t.done && (
-                  <button className="link" onClick={() => removeExtra(t)} aria-label={`Remove ${t.text}`}>
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))}
+            {tasks.map((t) => row(t))}
           </ul>
           {!past && <form className="add" onSubmit={add}>
             <input
@@ -234,6 +242,13 @@ export function Today({ store, today, date }: { store: Store; today: string; dat
             />
             <button className="button plum">Add</button>
           </form>}
+          {weekly.length > 0 && (
+            <div className="this-week">
+              <h2>{weekStart(date) === weekStart(today) ? 'This week' : 'That week'}</h2>
+              <p className="quiet">{weeklyLeft ? 'Any day is fine.' : past ? 'All done.' : 'All done. These start fresh on Monday.'}</p>
+              <ul className="tasks">{weekly.map((t) => row(t, t.on))}</ul>
+            </div>
+          )}
         </section>
         {focus && (
           <a className="card pink-card" href={`#/goals/${focus.id}`}>

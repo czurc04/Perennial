@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { when } from './DayPicker'
 import { shortDate } from './dates'
 import { Flower } from './flowers'
-import { bloomMessage, pace, percent, progress, promise, readNumber, shortStatus, stage, status, withAmountNow } from './goals'
+import { bloomMessage, pace, percent, progress, promise, readNumber, repeats, shortStatus, stage, status, withAmountNow } from './goals'
 import type { Store } from './store'
 import type { Amount, Goal } from './types'
 
@@ -107,13 +107,13 @@ export function Goals({ store, today, id }: { store: Store; today: string; id: s
             </p>
             <p>{goal.kind === 'keep' ? promise(goal) : each ? `About ${each} to get there by ${shortDate(goal.due)}` : p >= 1 && goal.amount ? 'You got there!' : `Finish by ${shortDate(goal.due)}`}</p>
             {goal.amount && <UpdateNumber key={`${goal.id} ${goal.amount.now}`} store={store} goal={{ ...goal, amount: goal.amount }} />}
-            <h3>{itself ? 'Days' : 'Small tasks'}</h3>
-            {itself && <p>{when(goal.tasks[0].days)}</p>}
+            <h3>{itself ? 'When' : 'Small tasks'}</h3>
+            {itself && <p>{when(goal.tasks[0])}</p>}
             <ul className="lines">
               {!itself && goal.tasks.map((t) => (
                 <li key={t.id}>
-                  <span className={!t.days.length && everDone.has(t.id) ? 'struck' : ''}>{t.text}</span>
-                  <span>{when(t.days)}</span>
+                  <span className={!repeats(t) && everDone.has(t.id) ? 'struck' : ''}>{t.text}</span>
+                  <span>{when(t)}</span>
                 </li>
               ))}
             </ul>

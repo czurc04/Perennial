@@ -4,12 +4,15 @@ export type Area = (typeof AREAS)[number]
 /** Dates are local calendar days, written YYYY-MM-DD. */
 export type DateString = string
 
-export type Task = {
-  id: string
-  text: string
-  /** Weekdays it repeats on, 0 = Sunday. Empty means it is done once. */
+/** When a task is done. With no days and not weekly, it is done once. */
+export type Plan = {
+  /** Weekdays it repeats on, 0 = Sunday. */
   days: number[]
+  /** Done once in each week, on any day. Left out rather than false. */
+  weekly?: true
 }
+
+export type Task = Plan & { id: string; text: string }
 
 export type Milestone = {
   id: string

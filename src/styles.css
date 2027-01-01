@@ -169,7 +169,9 @@ legend { padding: 0; margin-bottom: 10px; }
 .days { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 .days button { width: 40px; height: 44px; padding: 0; border: 1px solid #8d8b70; border-radius: 22px; background: transparent; font-weight: 600; }
 .days button[aria-pressed='true'] { background: var(--olive); border-color: var(--olive); color: #fff; }
+.days .any-time { width: auto; padding: 0 16px; }
 .days span { margin-left: 8px; }
+.this-week { margin-top: 40px; }
 .problem { color: #8d1f2c; font-weight: 600; }
 fieldset .problem { flex-basis: 100%; width: 100%; }
 .preview { text-align: center; }

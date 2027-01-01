@@ -25,6 +25,9 @@ export const daysBetween = (from: DateString, to: DateString) =>
 /** The Sunday on or before a date. A check-in on any day belongs to that Sunday. */
 export const lastSunday = (date: DateString) => addDays(date, -weekday(date))
 
+/** The Monday a week starts on, so that Sunday's check-in closes it. */
+export const weekStart = (date: DateString) => addDays(date, -((weekday(date) + 6) % 7))
+
 export const longDate = (date: DateString) =>
   parseDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 

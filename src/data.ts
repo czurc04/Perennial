@@ -36,7 +36,7 @@ const isGoal = (g: unknown): g is Goal =>
   hasDates(g, 'start', 'due') &&
   isListOf(
     g.tasks,
-    (t) => hasStrings(t, 'id', 'text') && Array.isArray(t.days) && t.days.every((d) => Number.isInteger(d)),
+    (t) => hasStrings(t, 'id', 'text') && Array.isArray(t.days) && t.days.every((d) => Number.isInteger(d)) && (t.weekly === undefined || t.weekly === true),
   ) &&
   isListOf(g.milestones, (m) => hasStrings(m, 'id', 'text', 'reached'))
 

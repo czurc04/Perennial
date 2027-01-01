@@ -1,5 +1,5 @@
-import { addDays, daysBetween, weekday } from './dates'
-import { AREAS, type Amount, type Area, type Data, type DateString, type Day, type Goal } from './types'
+import { addDays, daysBetween, weekStart, weekday } from './dates'
+import { AREAS, type Amount, type Area, type Data, type DateString, type Day, type Goal, type Plan } from './types'
 
 /** Ready-made first steps for each part of life. Everything can be edited before planting. */
 export const TEMPLATES: Record<Area, { steps: string[]; routine: string }> = {
@@ -23,6 +23,11 @@ export const IDEAS: Record<Area, string> = {
 
 export type TodayTask = { id: string; goal: string; text: string; from: string; minutes: number; done: boolean; added?: number }
 
+/** A weekly task, and the day it was done if it has been. */
+export type WeekTask = TodayTask & { on?: DateString }
+
+export const repeats = (p: Plan) => p.days.length > 0 || !!p.weekly
+
 const dayOf = (data: Data, date: DateString) => data.days.find((d) => d.date === date)
 
 /** How many of these weekdays fall between two dates, counting both ends. */
@@ -44,9 +49,10 @@ export const seasonEnd = (start: DateString) => addDays(start, SEASON - 1)
 
 /** Small tasks needed for full bloom. One in five repeats can be missed without falling short. */
 export function target(goal: Goal): number {
-  const once = goal.tasks.filter((t) => !t.days.length).length
-  const repeats = goal.tasks.reduce((sum, t) => sum + countWeekdays(t.days, goal.start, goal.due), 0)
-  return Math.max(1, once + Math.ceil(repeats * 0.8))
+  const once = goal.tasks.filter((t) => !repeats(t)).length
+  const weeks = Math.max(0, Math.ceil((daysBetween(goal.start, goal.due) + 1) / 7))
+  const times = goal.tasks.reduce((sum, t) => sum + (t.weekly ? weeks : countWeekdays(t.days, goal.start, goal.due)), 0)
+  return Math.max(1, once + Math.ceil(times * 0.8))
 }
 
 export const doneCount = (goal: Goal, days: Day[]) =>
@@ -135,6 +141,7 @@ export function stage(p: number): string {
   return 'Just planted'
 }
 
+/** What belongs to a certain day. Weekly tasks are in weekTasks. */
 export function todayTasks(data: Data, date: DateString): TodayTask[] {
   const done = dayOf(data, date)?.done ?? []
   const everDone = new Set(data.days.flatMap((d) => d.done.map((x) => x.task)))
@@ -145,12 +152,12 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
     // A habit keeps going after its flower is in full bloom.
     const bloomed = goal.kind !== 'keep' && progress(goal, data.days) >= 1
     const doneNow = (id: string) => done.some((x) => x.task === id)
-    const once = goal.tasks.filter((t) => !t.days.length)
+    const once = goal.tasks.filter((t) => !repeats(t))
     // One step a day: the next one waits until tomorrow.
     const finished = once.filter((t) => doneNow(t.id))
     const next = finished.length ? finished : once.filter((t) => !everDone.has(t.id)).slice(0, 1)
-    const repeats = goal.tasks.filter((t) => t.days.includes(weekday(date)) || (t.days.length && doneNow(t.id)))
-    for (const t of [...next, ...repeats]) {
+    const daily = goal.tasks.filter((t) => t.days.includes(weekday(date)) || (t.days.length && doneNow(t.id)))
+    for (const t of [...next, ...daily]) {
       if (bloomed && !doneNow(t.id)) continue
       list.push({ id: t.id, goal: goal.id, text: t.text, from: goal.name, minutes: goal.minutes, done: doneNow(t.id), added: done.find((x) => x.task === t.id)?.added })
     }
@@ -162,6 +169,29 @@ export function todayTasks(data: Data, date: DateString): TodayTask[] {
   }
   return list
 }
+
+/** What can be done on any day of the week that a date is in. */
+export function weekTasks(data: Data, date: DateString): WeekTask[] {
+  const monday = weekStart(date)
+  const week = data.days.filter((d) => d.date >= monday && d.date <= addDays(monday, 6))
+  return data.goals
+    .filter((g) => g.start <= date)
+    .flatMap((goal) => {
+      const bloomed = goal.kind !== 'keep' && progress(goal, data.days) >= 1
+      return goal.tasks
+        .filter((t) => t.weekly)
+        .map((t) => {
+          const day = week.find((d) => d.done.some((x) => x.task === t.id))
+          const added = day?.done.find((x) => x.task === t.id)?.added
+          return { id: t.id, goal: goal.id, text: t.text, from: goal.name, minutes: goal.minutes, done: !!day, on: day?.date, added }
+        })
+        .filter((t) => t.done || !bloomed)
+    })
+}
+
+/** How many tasks a day had. A weekly one only counts on the day it was done, so leaving it for later never makes a day look unfinished. */
+const dayCount = (data: Data, date: DateString) =>
+  todayTasks(data, date).length + weekTasks(data, date).filter((t) => t.on === date).length
 
 export type Week = { goals: number; done: number; of: number }
 
@@ -176,10 +206,20 @@ export function lastWeek(data: Data, date: DateString): Record<Area, Week> {
     for (const t of todayTasks(then, day)) {
       const goal = data.goals.find((g) => g.id === t.goal)
       if (!goal) continue
-      const repeats = goal.tasks.some((x) => x.id === t.id && x.days.length)
+      const daily = goal.tasks.some((x) => x.id === t.id && x.days.length)
       // A one-time task waits on Today until it is done, but it is still only one task.
-      const key = repeats ? `${t.id} ${day}` : t.id
+      const key = daily ? `${t.id} ${day}` : t.id
       seen.set(key, { area: goal.area, done: t.done || !!seen.get(key)?.done })
+    }
+  }
+  // A weekly task is one thing to do, whichever day it was done on.
+  const lately = data.days.filter((d) => d.date >= addDays(date, -6) && d.date <= date)
+  for (const goal of data.goals) {
+    if (goal.start > date) continue
+    const bloomed = goal.kind !== 'keep' && progress(goal, data.days) >= 1
+    for (const t of goal.tasks.filter((x) => x.weekly)) {
+      const done = lately.some((d) => d.done.some((x) => x.task === t.id))
+      if (done || !bloomed) seen.set(t.id, { area: goal.area, done })
     }
   }
   for (const { area, done } of seen.values()) {
@@ -214,7 +254,7 @@ export function toggleTask(data: Data, date: DateString, task: { id: string; goa
   const others = data.days.filter((d) => d.date !== date)
   if (!done.length) return { ...data, days: others }
   const next = { ...data, days: [...others, { ...day, done }] }
-  const of = todayTasks(next, date).length
+  const of = dayCount(next, date)
   return { ...next, days: [...others, { ...day, done, of }] }
 }
 
@@ -241,7 +281,7 @@ export function yearDots(data: Data, year: number, today: DateString): { name: s
   const byDate = new Map(data.days.map((d) => [d.date, d]))
   const firsts = [...data.goals.map((g) => g.start), ...data.days.map((d) => d.date)].sort()
   const first = firsts[0] ?? '9999-12-31'
-  const todayCount = todayTasks(data, today).length
+  const todayCount = dayCount(data, today)
   const months = Array.from({ length: 12 }, (_, m) => ({
     name: new Date(year, m, 1).toLocaleDateString('en-US', { month: 'long' }),
     dots: [] as { date: DateString; kind: Dot }[],
